@@ -33,9 +33,14 @@ export function MailLookPanel({
   const [sample, setSample] = useState<"reset" | "test">("reset");
   const [variant, setVariant] = useState<"light" | "dark">(appearance.theme === "dark" ? "dark" : "light");
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
-  // the preview is built in the browser only (its address and the time are the browser's)
+  // the preview is built in the browser only (its address and the time are the browser's), and
+  // starts in the theme the wiki is shown in right now
   const [origin, setOrigin] = useState<string | null>(null);
-  useEffect(() => setOrigin(window.location.origin), []);
+  useEffect(() => {
+    setOrigin(window.location.origin);
+    const th = document.documentElement.dataset.theme;
+    setVariant((th ? th === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light");
+  }, []);
   const latest = useRef(initial);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** What gets sent: the look as edited, with the last valid closing line while the field shows an error. */
@@ -273,7 +278,14 @@ export function MailLookPanel({
           />
         )}
       </div>
-      <iframe className="mail-preview" title={t("Preview of the e-mail")} sandbox="" srcDoc={html} />
+      {/* The frame is only created once the mail is built: created empty and filled a moment later,
+          Chrome (sandboxed frames run in a process of their own) could finish the empty load last
+          and show a blank box until the next change. */}
+      {html ? (
+        <iframe className="mail-preview" title={t("Preview of the e-mail")} sandbox="" srcDoc={html} />
+      ) : (
+        <div className="mail-preview" aria-hidden />
+      )}
       <p className="hint">
         {both
           ? t(

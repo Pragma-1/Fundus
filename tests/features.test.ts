@@ -366,3 +366,20 @@ describe("text selection is visible everywhere", () => {
     expect(used.has(sel!)).toBe(false);
   });
 });
+
+describe("previews of HTML built in the browser", () => {
+  it("every frame with srcDoc is sandboxed (no scripts, a unique origin)", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const path = await import("node:path");
+    const dir = path.resolve(__dirname, "../src/components");
+    let frames = 0;
+    for (const f of readdirSync(dir).filter((x) => x.endsWith(".tsx"))) {
+      for (const m of readFileSync(path.join(dir, f), "utf8").matchAll(/<iframe\b[^>]*>/g)) {
+        if (!/srcDoc=/.test(m[0])) continue;
+        frames++;
+        expect(m[0], `${f}: ${m[0]}`).toMatch(/\ssandbox=""/);
+      }
+    }
+    expect(frames).toBeGreaterThan(0); // the mail preview at least
+  });
+});

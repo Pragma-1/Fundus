@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.1.2] — 2026-11-29
+
+### Fixed
+
+- The preview in _Settings → E-mail → Look of e-mails_ could stay an empty box in Chrome until the next change: the preview frame was created empty and filled a moment later, and Chrome (which runs sandboxed frames in a process of their own) could finish the empty load last. The frame is now only created with the finished mail in it.
+- The preview starts in the theme the wiki is shown in (dark mode: the dark mail), not in the wiki's default theme.
+
 ## [1.1.1] — 2026-11-29
 
 ### Fixed
@@ -68,7 +75,8 @@ The first release of Fundus: a self-hosted Markdown wiki in two containers, the 
 - `fundus-cli.cjs`, an emergency tool for the server: lift lock-outs, print a single-use password-reset link, reset two-factor authentication — for when nobody who could help can sign in.
 - Images for amd64 and arm64 on Docker Hub (`astaldoo/fundus`).
 
-[Unreleased]: ../../compare/v1.1.1...HEAD
+[Unreleased]: ../../compare/v1.1.2...HEAD
+[1.1.2]: ../../compare/v1.1.1...v1.1.2
 [1.1.1]: ../../compare/v1.1.0...v1.1.1
 [1.1.0]: ../../compare/v1.0.0...v1.1.0
 [1.0.0]: ../../releases/tag/v1.0.0

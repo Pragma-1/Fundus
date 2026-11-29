@@ -2072,8 +2072,8 @@ try {
     ok(mlPut.status === 200 && mlPut.json.mode === "custom", "an own look is saved");
     const mailTab = await admin.req("GET", "/settings?tab=mail");
     ok(
-      mailTab.text.includes('class="mail-preview"') && /<iframe[^>]*sandbox=""/.test(mailTab.text),
-      "the settings show the mail in a sandboxed preview",
+      mailTab.text.includes('class="mail-preview"') && !/<iframe(?![^>]*sandbox="")[^>]*srcdoc/i.test(mailTab.text),
+      "the settings have a place for the mail preview (built in the browser, sandboxed; see features.test)",
     );
     await admin.req("PUT", "/api/settings", {
       smtp_host: "127.0.0.1",
