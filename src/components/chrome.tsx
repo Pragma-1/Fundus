@@ -185,8 +185,8 @@ export function ThemeSwitch() {
 }
 
 /**
- * DE / EN: switches the interface for this browser (a cookie) and redraws the page. Pages people
- * wrote stay as written; the built-in pages follow while nobody has edited them.
+ * DE / EN: switches the interface for this browser (a cookie) and redraws the page. Pages follow
+ * when they have a version in that language; unedited built-in pages always do.
  */
 export function LangToggle() {
   const t = useT();

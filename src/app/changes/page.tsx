@@ -41,7 +41,7 @@ export default async function Changes({ searchParams }: { searchParams: Promise<
                 <tr key={r.id}>
                   <td className="nowrap">{formatDate(r.created_at, lang)}</td>
                   <td>
-                    <Link href={`/w/${r.slug}${r.lang ? `?lang=${r.lang}` : ""}`}>{r.title}</Link>
+                    <Link href={`/w/${r.slug}`}>{r.title}</Link>
                     {r.lang && " "}
                     {r.lang && (
                       <span className="badge" lang={r.lang}>

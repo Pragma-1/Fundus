@@ -373,6 +373,32 @@ describe("language versions", () => {
   });
 });
 
+describe("built-in pages", () => {
+  it("unedited, they are built-in in every language, also the one they are stored in", async () => {
+    const { syncSystemPages, seedPages } = await import("@/lib/seed");
+    const owner = await addUser("seed-owner", "admin", 0);
+    await seedPages(owner, "en");
+    await syncSystemPages("en");
+    const p = (await db()
+      .prepare("SELECT id, slug, title, content, rev, lang FROM pages WHERE system_key = 'welcome'")
+      .get()) as {
+      id: number;
+      slug: string;
+      title: string;
+      content: string;
+      rev: number;
+      lang: null;
+    };
+    for (const l of ["de", "en"] as const) {
+      const s = await shownPage(p, l);
+      expect(s.builtin).toBe(true);
+      expect(s.versions).toEqual([]);
+    }
+    expect((await shownPage(p, "de")).page.title).toBe("Willkommen");
+    expect((await shownPage(p, "en")).page.title).toBe("Welcome");
+  });
+});
+
 describe("drafts by DeepL", () => {
   let page: Awaited<ReturnType<typeof createPage>>;
   beforeAll(async () => {

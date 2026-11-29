@@ -25,10 +25,9 @@ import { formatDate, makeT } from "@/lib/i18n";
 import { SLUG_RE } from "@/lib/validate";
 import { getSettings, renderSettings } from "@/lib/settings";
 import { localTitle, localTree, localVersions, shownPage } from "@/lib/system-pages";
-import { isUiLang } from "@/lib/translation";
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ slug: string }>; searchParams?: Promise<{ moved?: string; lang?: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams?: Promise<{ moved?: string }> };
 const find = (nodes: TreeNode[], id: number): TreeNode | undefined => {
   for (const n of nodes) {
     if (n.id === id) return n;
@@ -58,8 +57,8 @@ export default async function WikiPage({ params, searchParams }: Props) {
   const lang = await getLang();
   const t = makeT(lang);
   const local = await localVersions(lang);
-  // ?lang= shows one language explicitly (the original's or a version's); otherwise the reader's
-  const shown = await shownPage(stored, lang, { show: isUiLang(sp?.lang) ? sp.lang : undefined });
+  // in the reader's language: a built-in page, the page's version in it, or the page as written
+  const shown = await shownPage(stored, lang);
   const page = shown.page;
   const ver = shown.version;
   const shownLang = ver ? ver.lang : shown.original;
@@ -79,6 +78,7 @@ export default async function WikiPage({ params, searchParams }: Props) {
   const { html, toc } = renderMarkdown(page.content, { lang, ...renderSettings(cfg) });
   // editors may add the version in the language they read in
   const mayAddVersion = canEdit && !shown.builtin && !ver && lang !== shown.original && !shown.versions.includes(lang);
+  // downloads are what is shown (the API takes the language explicitly)
   const langQ = shown.versions.length ? `?lang=${shownLang}` : "";
   const href = (s: string) => `/w/${s}`;
   return (

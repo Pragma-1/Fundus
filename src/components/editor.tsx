@@ -341,11 +341,11 @@ export function Editor({ mode, slug, initial, parents, importMode = false, pageL
     }
     saved.current = true;
     store.del(draftKey);
-    // back to what was saved, also when the reader's language would show another version
-    const shown = version ? version.lang : tabs && tabs.length > 1 ? lang : null;
-    router.push(`/w/${r.data.slug ?? slug}${shown ? `?lang=${shown}` : ""}`);
+    // back to the page, in the reader's language (they chose it; a version in another language is
+    // seen by readers of that language)
+    router.push(`/w/${r.data.slug ?? slug}`);
     router.refresh();
-  }, [title, content, parentId, comment, mode, slug, initial.rev, router, version, pageLang, lang, tabs, t, draftKey]);
+  }, [title, content, parentId, comment, mode, slug, initial.rev, router, version, pageLang, lang, t, draftKey]);
 
   /** Replaces title and text, asking first when there is something to lose. */
   const replaceText = async (next: { title: string; content: string }, ask: { title: string; body: string }) => {

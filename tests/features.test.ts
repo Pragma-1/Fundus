@@ -129,7 +129,10 @@ describe("setup + built-in pages in German", () => {
     const en = await localVersions("en");
     expect(en.get("welcome")?.title).toBe("Welcome");
     expect(en.get("markdown-guide")?.content).toBe(SYSTEM_PAGES["markdown-guide"].versions.en.content);
-    expect((await localVersions("de")).size).toBe(0); // stored in German already
+    // stored in German: still built-in in German too (it comes in every language, no versions)
+    const de = await localVersions("de");
+    expect(de.get("welcome")).toMatchObject({ kind: "builtin", title: SYSTEM_PAGES.welcome.versions.de.title });
+    expect(de.get("markdown-guide")?.content).toBe(SYSTEM_PAGES["markdown-guide"].versions.de.content);
     // "detached" is only in the English guide
     expect((await search("detached", { level: 2 })).hits).toEqual([]);
     const hit = (await search("detached", { level: 2, local: en })).hits.find((h) => h.slug === "markdown-guide");
@@ -142,6 +145,7 @@ describe("setup + built-in pages in German", () => {
     // edited: shown as written, in every language
     await db().prepare("UPDATE pages SET content=content||'\nlokale Notiz' WHERE slug='welcome'").run();
     expect((await localVersions("en")).has("welcome")).toBe(false);
+    expect((await localVersions("de")).has("welcome")).toBe(false);
   });
 });
 

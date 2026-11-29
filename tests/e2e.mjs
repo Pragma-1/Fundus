@@ -2688,6 +2688,25 @@ try {
       "the version editor starts empty, with a DeepL draft on offer",
     );
     ok((await admin.req("GET", `/w/${trip}/edit/de`)).status === 404, "the original's language is no version");
+    // unedited built-in pages come in both languages already: no versions, in either language
+    for (const l of ["en", "de"]) {
+      admin.jar.lang = l;
+      const w = await admin.req("GET", "/w/welcome");
+      const we = await admin.req("GET", "/w/welcome/edit");
+      ok(
+        w.status === 200 &&
+          !w.text.includes("Add a version") &&
+          !w.text.includes("hinzufügen</a>") &&
+          we.status === 200 &&
+          !we.text.includes("Languages of this page") &&
+          !we.text.includes("Sprachen dieser Seite") &&
+          (await admin.req("GET", "/w/welcome/edit/en")).status === 404 &&
+          (await admin.req("GET", "/w/welcome/edit/de")).status === 404 &&
+          (await admin.req("GET", "/w/markdown-guide/edit/de")).status === 404,
+        `built-in pages offer no language versions (reading in ${l})`,
+      );
+    }
+    admin.jar.lang = "en";
 
     // a draft by DeepL: only words go out, nothing is saved
     ok(
@@ -2751,9 +2770,10 @@ try {
         !deView.text.includes("Trip planning"),
       "German readers simply see the original",
     );
+    const forced = (await en.req("GET", `/w/${trip}?lang=de`)).text;
     ok(
-      (await en.req("GET", `/w/${trip}?lang=de`)).text.includes(">Reiseplanung<"),
-      "?lang= shows a language on request",
+      forced.includes("Trip planning") && !forced.includes(">Reiseplanung<"),
+      "nothing in the address overrides the reader's language",
     );
     ok((await en.req("GET", "/pages")).text.includes("Trip planning"), "lists show the version's title");
     const enHits = await en.req("GET", "/api/search?q=second%20paragraph");
@@ -2830,7 +2850,12 @@ try {
       "…and restores",
     );
     const changes = await admin.req("GET", "/changes");
-    ok(changes.text.includes(`/w/${trip}?lang=en`), "recent changes list the version's changes");
+    ok(
+      changes.text.includes('class="badge" lang="en"') &&
+        changes.text.includes("lang=en") &&
+        !changes.text.includes(`/w/${trip}?lang`),
+      "recent changes list the version's changes, linking to the page itself",
+    );
 
     // odd input on the new routes: refused cleanly
     ok(

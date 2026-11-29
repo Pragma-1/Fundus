@@ -136,7 +136,7 @@ export default async function History({
   return (
     <Shell active={page.slug} rev={page.rev} wide>
       <div className="crumbs-back">
-        <Link href={`/w/${page.slug}${vl ? `?lang=${vl}` : ""}`}>
+        <Link href={`/w/${page.slug}`}>
           ← {t("Back to {title}", { title: ver ? ver.title : localTitle(page, await localVersions(lang)).title })}
         </Link>
       </div>

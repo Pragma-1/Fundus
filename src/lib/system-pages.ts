@@ -12,7 +12,8 @@ export type LocalVersion =
 /**
  * The built-in pages (welcome, Markdown guide) that nobody has edited, in the reader's language:
  * slug → title and text. A page counts as unedited while its title and text are exactly one of
- * the shipped versions; edited pages are shown as written. Once per request.
+ * the shipped versions, whichever language is stored; it then comes in every language and has no
+ * language versions of its own. Edited pages are shown as written. Once per request.
  */
 export const localVersions = cache(async (lang: Lang): Promise<Map<string, LocalVersion>> => {
   const rows = await all<{ slug: string; title: string; content: string; system_key: string }>(
@@ -23,7 +24,6 @@ export const localVersions = cache(async (lang: Lang): Promise<Map<string, Local
     const sp = Object.hasOwn(SYSTEM_PAGES, r.system_key) ? SYSTEM_PAGES[r.system_key] : undefined;
     if (!sp) continue;
     const target = sp.versions[lang];
-    if (r.title === target.title && r.content === target.content) continue;
     const pristine = Object.values(sp.versions).some((v) => v.title === r.title && v.content === r.content);
     if (pristine) out.set(r.slug, { ...target, kind: "builtin" });
   }
@@ -36,7 +36,7 @@ export const localVersions = cache(async (lang: Lang): Promise<Map<string, Local
 /**
  * A page as the reader sees it: an unedited built-in page in their language, the page's version in
  * their language if it has one, or the page as written. `show` asks for one language explicitly
- * (the original's, or a version's).
+ * (only downloads: on screen, the reader's language decides).
  */
 export async function shownPage<
   T extends { id: number; slug: string; title: string; content: string; rev: number; lang?: string | null },

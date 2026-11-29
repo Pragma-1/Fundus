@@ -102,7 +102,7 @@ export function RestoreVersionButton({
           });
           setBusy(false);
           if (r.ok) {
-            router.push(`/w/${slug}${lang ? `?lang=${lang}` : ""}`);
+            router.push(lang ? `/w/${slug}/history?lang=${lang}` : `/w/${slug}`);
             router.refresh();
           } else setErr(t(r.data.error ?? "Couldn’t restore."));
         }}

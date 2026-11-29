@@ -336,8 +336,8 @@ export async function search(
       const l = likeArg(longest);
       return sql`(title LIKE ${l} OR body LIKE ${l})`;
     });
-    // unedited built-in pages the reader sees in another language than stored: matched, ranked and
-    // highlighted in the text they actually see (at most a handful, checked here instead of in SQL)
+    // unedited built-in pages: matched, ranked and highlighted in the text the reader actually sees
+    // (their language; at most a handful, checked here instead of in SQL)
     const hidden = await hiddenPages(opts.level);
     const shown = new Map<number, { title: string; plain: string; ftitle: string; fbody: string }>();
     const builtins = [...(opts.local?.entries() ?? [])].filter(([, v]) => v.content !== null);

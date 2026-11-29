@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.1.1] — 2026-11-29
+
+### Fixed
+
+- The built-in pages (_Welcome_, _Markdown guide_) offered to add a version in the language they already come in: while nobody has edited them they count as built-in in every language again, also the one they are stored in.
+- After saving a language version, the page stayed in that language even when the site language was switched, until another page was opened: saving no longer puts the language into the address, and nothing in a page's address overrides the reader's language any more.
+
 ## [1.1.0] — 2026-11-29
 
 ### Added
@@ -61,6 +68,7 @@ The first release of Fundus: a self-hosted Markdown wiki in two containers, the 
 - `fundus-cli.cjs`, an emergency tool for the server: lift lock-outs, print a single-use password-reset link, reset two-factor authentication — for when nobody who could help can sign in.
 - Images for amd64 and arm64 on Docker Hub (`astaldoo/fundus`).
 
-[Unreleased]: ../../compare/v1.1.0...HEAD
+[Unreleased]: ../../compare/v1.1.1...HEAD
+[1.1.1]: ../../compare/v1.1.0...v1.1.1
 [1.1.0]: ../../compare/v1.0.0...v1.1.0
 [1.0.0]: ../../releases/tag/v1.0.0
