@@ -1,0 +1,15 @@
+node_modules
+.next
+data
+tests
+.git
+.env
+*.md
+.github
+coverage
+*.log
+public/fonts
+db
+backups
+assets
+pdf-fonts

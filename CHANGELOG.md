@@ -1,0 +1,66 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [1.1.0] — 2026-11-29
+
+### Added
+
+- Language versions: every page can have a version in each language of the wiki (German, English). A version is a page of its own, with its own title, text and history, written by editors in the normal editor (tabs above the title). Readers see the version in their language; without one, the page as written. Search, lists, downloads and shared links follow what the reader sees. Recent changes list changes to versions.
+- The editor has a _Written in_ field for the page's language. Pages from before count as written in the wiki's default language.
+- DeepL drafts (optional): with a DeepL API key (_Settings → Translation_, owner only), editors can have DeepL draft a version, which they check before saving. Only that sends anything: the page's title and words, never addresses of links or pictures, code, or anything about accounts. The owner chooses up to which visibility pages may be sent; with a free key (where DeepL may use the texts to improve its services) only pages everyone who can read the wiki sees. The privacy notice describes DeepL only while a key is set, written for the kind of key.
+- Versions move to the trash and come back with their page, and are in backups (also when one deleted page is restored from a backup).
+
+### Changed
+
+- Database schema 2 (the page's language, tables for language versions and their histories). The database is migrated on start; backups made before still restore.
+- The generated privacy notice is neutral by default: it describes only what the wiki itself does and what is set up in it. Cloudflare is described only when the operator switches on _Served through Cloudflare_.
+- The image contains only the Node.js runtime, the few Alpine libraries it needs and the wiki: no shell, no BusyBox, no package manager. `latest` and the minor tag are rebuilt every Monday with the base image's security fixes.
+- The security log records language versions added and deleted, and drafts requested from DeepL (with their size).
+
+## [1.0.0] — 2026-11-28
+
+The first release of Fundus: a self-hosted Markdown wiki in two containers, the wiki and its PostgreSQL database.
+
+### Reading and writing
+
+- Chapters and pages in Markdown with a live preview, a toolbar, drafts that survive a closed tab, and `Ctrl/⌘+S`.
+- Pages update live for everyone reading them (Server-Sent Events); edit conflicts are detected and never silently overwritten.
+- Tables, task lists, footnotes, callouts, collapsible blocks, syntax highlighting with a copy button, `[[wiki links]]`, backlinks, previous/next navigation, a table of contents, a print layout, light and dark themes.
+- Images and videos by upload, paste or drag and drop. YouTube and Vimeo load only after a click. Every video has picture-in-picture: a mini player that keeps playing while you scroll, can be dragged and resized (mouse, finger or arrow keys) and is remembered per browser.
+- Version history with a line diff, restoring any version, edit summaries and a feed of recent changes; a trash that keeps deleted pages with their whole history for 30 days.
+- Private pages and sections (everyone who can read the wiki, administrators and the owner, or only the owner); a private page doesn't exist for anyone else, not even as an address.
+- Shared links: a read-only link to a page, or to a page with its sub-pages, that works without an account, works for 1 day up to 1 year, or until it is revoked.
+- Import and export: single pages as Markdown, HTML or PDF (A4, bookmarks, page numbers, pictures); the whole wiki as a ZIP of Markdown or of HTML pages with a table of contents. ZIP archives, `.md` files and HTML files (from Word, Google Docs, LibreOffice, saved web pages or other wikis) import as pages, pictures included, and a ZIP can be rearranged before it is imported.
+- _Manage pages_: the whole tree with checkboxes to delete many pages at once.
+
+### Layout and looks
+
+- A sidebar with the page tree, search, account, settings, language and theme; it folds away on wide screens and is a drawer on phones.
+- A search dialog on `Ctrl/⌘+K` or `/`: substring matches that ignore case and accents, `*` wildcards, exact phrases and highlighted snippets.
+- Every page has a breadcrumb, its actions, the text in a 900 px column, and _On this page_ beside it (or as a bar at the top on narrower screens) marking the sections on screen. Subpages and pages linking here are shown as cards.
+- _Settings → Appearance_: 30 presets (Neutral, black and white, is the default), 27 self-hosted fonts, accent colours, a layered background (colour, picture, gradient), sidebar tint and opacity, size and page width, and the owner's own CSS, all previewed live.
+- English and German throughout: every reader picks a language, the owner sets the default (English) for everyone else and for e-mails.
+
+### Accounts and security
+
+- Roles: owner, administrator, editor and viewer. A public read-only wiki or a fully private one.
+- Sign-in with Microsoft (Entra ID), Google or any OpenID Connect provider next to the password, optionally creating accounts for allowed e-mail domains.
+- Argon2id passwords with a server-side pepper and a configurable policy; TOTP two-factor authentication with several devices and recovery codes, which can be required per role.
+- Escalating lock-out, a session overview with sign-out per device, and a security log with filters and CSV/JSON export.
+- A strict Content Security Policy with nonces, CSRF and DNS-rebinding protection, SSRF-safe outgoing requests, and secrets (TOTP, SMTP, S3, OpenID) encrypted with a key derived from the master key.
+
+### Operations
+
+- Docker Compose with two containers on an internal network. The wiki uses its own database user without superuser rights and runs as an unprivileged user on a read-only file system, without capabilities and with `no-new-privileges`.
+- Encrypted backups (AES-256-GCM, chunked so that tampering, reordering and truncation are detected) on a local disk, an NFS or SMB share or S3-compatible storage, scheduled or on demand. Restore a single page, a single account, or everything.
+- SMTP from `.env` or the settings, with a test mail. HTML mails follow the wiki's appearance (colours, font, light and dark) or get a look of their own, with an optional closing line and a live preview; they load nothing from the internet when opened.
+- GDPR tooling: a privacy notice, terms of use and imprint generated from the settings (and describing what is actually in use: e-mail, sign-in providers, backups to S3, Cloudflare), self-service data export and account erasure, and automatic deletion of logs and IP addresses.
+- `fundus-cli.cjs`, an emergency tool for the server: lift lock-outs, print a single-use password-reset link, reset two-factor authentication — for when nobody who could help can sign in.
+- Images for amd64 and arm64 on Docker Hub (`astaldoo/fundus`).
+
+[Unreleased]: ../../compare/v1.1.0...HEAD
+[1.1.0]: ../../compare/v1.0.0...v1.1.0
+[1.0.0]: ../../releases/tag/v1.0.0

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Fundus">
+  <rect width="128" height="128" rx="28" fill="#171717"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6">
+    <path d="M64 40c-8-6-19-8-32-8v46c13 0 24 2 32 8 8-6 19-8 32-8V32c-13 0-24 2-32 8z" stroke="#fafafa"/>
+    <path d="M64 40v46" stroke="#fafafa"/>
+    <path d="M28 100h72" stroke="#a3a3a3"/>
+  </g>
+</svg>
