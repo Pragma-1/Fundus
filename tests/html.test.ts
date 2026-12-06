@@ -6,7 +6,7 @@ import { strToU8, unzipSync, zipSync } from "fflate";
 import * as auth from "@/lib/auth";
 import { db } from "./pg";
 import { createPage, getPage } from "@/lib/pages";
-import { storeUpload } from "@/lib/media";
+import { mediaPath, storeUpload } from "@/lib/media";
 import { exportWikiZip, importArchive } from "@/lib/transfer";
 import { decodeHtml, escText, HTML_LIMITS, htmlToMarkdown } from "@/lib/html-import";
 import { pageHtml } from "@/lib/html-export";
@@ -39,10 +39,10 @@ const stream = (b: Buffer) =>
       c.close();
     },
   });
-const single = (title: string, content: string, lang: "de" | "en" = "de") =>
+const single = (title: string, content: string, lang: "de" | "en" = "de", files?: Map<string, string>) =>
   pageHtml(
     { slug: "seite", title, content, rev: 3, updated_at: 1_790_000_000 },
-    { lang, siteName: "Fundus", pageUrl: `${BASE_URL}/w/seite`, mode: { kind: "single" } },
+    { lang, siteName: "Fundus", pageUrl: `${BASE_URL}/w/seite`, mode: { kind: "single" }, files },
   );
 /** What a reader sees: the rendered HTML, line breaks inside paragraphs counted as spaces. */
 const view = (md: string) => renderMarkdown(md, { lang: "de" }).html.replace(/\n(?=[^<])/g, " ");
@@ -63,6 +63,8 @@ describe("HTML export", () => {
         "```js\nlet a = 1;\n```",
         "<script>alert(2)</script> <img src=x onerror=alert(3)>",
       ].join("\n\n"),
+      "de",
+      new Map([[m.name, mediaPath(m)]]),
     );
     expect(html).toMatch(/^<!DOCTYPE html>/);
     expect(html).toContain(
@@ -83,6 +85,10 @@ describe("HTML export", () => {
     expect(html).toContain('<span class="hljs-keyword">let</span>');
     expect(html).not.toContain("Copy code");
     expect(html).not.toContain('target="_blank"');
+    // a picture the reader may not see (not handed over) stays out of the file: a link to the wiki
+    const without = single("Plan", `![Plan](/media/${m.name})`);
+    expect(without).not.toContain("data:image/png");
+    expect(without).not.toContain(`src="/media/`);
   });
 
   it("the folder export: every page as a file, a table of contents, files next to them; private pages kept private", async () => {
@@ -283,7 +289,10 @@ describe("HTML import", () => {
     expect(k1.parent_id).toBe(hb.id);
     expect(hb.content).toMatch(/^\[eins\]\(\/w\/kapitel-eins#x\) raus !\[Plan\]\(\/media\/[\w-]{20,}\.png\)\s*\n$/);
     const pic = /\/media\/([\w-]+\.png)/.exec(k1.content)![1];
-    expect(existsSync(path.join(dir(), "media", pic))).toBe(true);
+    // the imported picture went into the folder of the page that shows it
+    expect(existsSync(path.join(dir(), "media", "pages", k1.folder, pic))).toBe(true);
+    expect(existsSync(path.join(dir(), "media", pic))).toBe(false);
+    expect((await db().prepare("SELECT folder FROM media WHERE name = ?").get(pic))!.folder).toBe(k1.folder);
     expect(r.warnings.join("\n")).toMatch(/only refers to/);
   });
 });

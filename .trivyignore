@@ -1,0 +1,6 @@
+# Findings that don't apply to Fundus. One ID per line, each with the reason.
+
+# DS-0002 "Specify at least 1 USER command in Dockerfile": the image starts as root on purpose, only
+# long enough for docker-entrypoint.cjs to give /data and the backup folder to PUID:PGID; then it
+# drops root for good (setgid/setuid, no way back). CI checks that the running wiki is not root.
+DS-0002

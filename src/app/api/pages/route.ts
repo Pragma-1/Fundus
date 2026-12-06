@@ -17,6 +17,8 @@ export const POST = api("editor", async ({ body, user, ip }) => {
   const parentId = b.parentId === null || b.parentId === undefined ? null : int(b.parentId, "Chapter");
   if (Buffer.byteLength(content) > LIMITS.pageBytes) throw new HttpError(413, "This page is too large.");
   const lang = pageLangOf(b.lang); // checked before anything is written
+  if (b.folder !== undefined && typeof b.folder !== "string")
+    throw new HttpError(400, "Invalid picture folder.", "folder");
   const p = await createPage({
     title,
     content,
@@ -24,6 +26,7 @@ export const POST = api("editor", async ({ body, user, ip }) => {
     userId: user!.id,
     level: levelOf(user),
     comment: editComment(b.comment),
+    folder: b.folder as string | undefined,
   });
   if (lang !== undefined) await setPageLang(p.id, lang);
   await audit("page.created", user!.id, ip, `${p.slug} (${p.title})`);

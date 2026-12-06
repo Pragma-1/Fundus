@@ -2,6 +2,7 @@ import { api } from "@/lib/api";
 import { BASE_URL } from "@/lib/config";
 import { getPage } from "@/lib/pages";
 import { pdfResponse } from "@/lib/pdf-response";
+import { mediaFilesFor, shareMayView } from "@/lib/media";
 import { consume } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
 import { resolveShare } from "@/lib/shares";
@@ -25,5 +26,11 @@ export const GET = api<{ token: string; slug: string }>("public", async ({ param
     siteName: (await getSettings()).site_name,
     // a PDF gets passed on: it carries the wiki's address, never the link's secret token
     pageUrl: BASE_URL,
+    files: await mediaFilesFor([page.content], (m) =>
+      shareMayView(
+        m,
+        scope!.pages.map((p) => p.id),
+      ),
+    ),
   });
 });

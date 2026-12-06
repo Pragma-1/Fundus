@@ -373,7 +373,7 @@ export function htmlToMarkdown(html: string, opts: HtmlImportOpts = {}): HtmlImp
       const buf = Buffer.from(b64, "base64");
       imageBytes += buf.length;
       const ext = data[1].toLowerCase() === "jpeg" ? "jpg" : data[1].toLowerCase();
-      const name = `twimport${images.size}x${Math.random().toString(36).slice(2, 10)}.${ext}`;
+      const name = `fdimport${images.size}x${Math.random().toString(36).slice(2, 10)}.${ext}`;
       images.set(name, { data: buf, ext });
       return `/media/${name}`;
     }

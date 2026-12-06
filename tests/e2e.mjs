@@ -684,8 +684,22 @@ try {
     ok(r.status === 200 && r.text.includes(needle), `${p} is public`);
   }
   ok((await anon.req("GET", "/")).text.includes('href="/privacy"'), "footer links to the privacy notice");
+  ok(
+    /Public pages can be read without an account|Öffentliche Seiten können Sie ohne Konto lesen/.test(
+      (await anon.req("GET", "/login")).text,
+    ),
+    "readable wiki: the sign-in page says public pages need no account",
+  );
   await admin.req("PUT", "/api/settings", { public_read: false });
   ok((await anon.req("GET", "/privacy")).status === 200, "privacy notice stays public when the wiki is private");
+  {
+    const lt = (await anon.req("GET", "/login")).text;
+    ok(
+      /Sign in to read, add and edit pages|um Seiten zu lesen, anzulegen und zu bearbeiten/.test(lt) &&
+        !/without an account|ohne Konto/.test(lt),
+      "private wiki: the sign-in page doesn't promise reading without an account",
+    );
+  }
   ok((await fetch(BASE + img.json.url)).status === 401, "media follow the read permission");
   const secret = await admin.req("POST", "/api/pages", { title: "Geheimprojekt Zebra", content: "streng geheim" });
   for (const u of [`/w/${secret.json.slug}`, `/w/${secret.json.slug}/history`, `/w/${secret.json.slug}/edit`, "/"]) {
@@ -1384,7 +1398,14 @@ try {
         !!pic,
       `an HTML file becomes Markdown again (${back.status} ${JSON.stringify(back.json).slice(0, 300)})`,
     );
-    ok(pic && pic !== img.json.url && (await fetch(BASE + pic)).status === 200, "its picture is a new upload");
+    ok(
+      pic &&
+        pic !== img.json.url &&
+        (await admin.req("GET", pic, undefined, { raw: true })).status === 200 &&
+        /^[0-9a-f]{32}$/.test(back.json.folder ?? ""),
+      "its picture is a new upload, in a folder for the page being written",
+    );
+    ok((await fetch(BASE + pic)).status === 404, "…which only its uploader sees until the page is saved");
     const evil = await imp(
       admin,
       '<p onclick="alert(1)">x <a href="javascript:alert(2)">y</a><script>alert(3)</script><img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="></p>',
@@ -1849,9 +1870,11 @@ try {
     );
     ok(!(await bob.req("GET", "/")).text.includes('href="/pages"'), "viewers have no page-manager link");
 
-    // --- media: several at once, all unused at once, really gone
+    // --- media: several at once, all unused at once, really gone (pictures of one page's folder)
+    const shelf = await eve.req("POST", "/api/pages", { title: "Medienablage", content: "" });
+    const shelfFolder = (await dbq("SELECT folder FROM pages WHERE slug = $1", [shelf.json.slug]))[0].folder;
     const mup = async (c, name) => {
-      const res = await fetch(`${BASE}/api/media?name=${encodeURIComponent(name)}`, {
+      const res = await fetch(`${BASE}/api/media/folders/${shelfFolder}?name=${encodeURIComponent(name)}`, {
         method: "POST",
         headers: {
           origin: BASE,
@@ -1865,7 +1888,7 @@ try {
       const j = await res.json();
       return (await dbq("SELECT id, name FROM media WHERE name = $1", [j.url.slice(7)]))[0];
     };
-    const mediaFile = (m) => path.join(DATA, "media", m.name);
+    const mediaFile = (m) => path.join(DATA, "media", "pages", shelfFolder, m.name);
     const e1 = await mup(edda, "e1.png");
     const e2 = await mup(edda, "e2.png");
     const v1 = await mup(eve, "v1.png");
@@ -1920,9 +1943,9 @@ try {
       (await dbq("SELECT COUNT(*)::int n FROM media WHERE id = ANY($1::bigint[])", [[e1.id, e2.id, v1.id]]))[0].n === 0,
       "…and from the database",
     );
-    const usedStill = (await dbq("SELECT name FROM media"))
-      .map((r) => r.name)
-      .every((n) => existsSync(path.join(DATA, "media", n)));
+    const usedStill = (await dbq("SELECT name, folder FROM media")).every((r) =>
+      existsSync(path.join(DATA, "media", ...(r.folder ? ["pages", r.folder] : []), r.name)),
+    );
     ok(usedStill, "files that pages still show are kept");
 
     // --- appearance (Darstellung)
@@ -1991,8 +2014,19 @@ try {
     const woff = fontCss.text.match(/url\((\/fonts\/manrope\/[^)?]+)/)[1];
     const woffRes = await fetch(BASE + woff);
     ok(woffRes.ok && /immutable/.test(woffRes.headers.get("cache-control") ?? ""), "font files are cached for good");
-    // a background image: an image of the wiki, kept by "delete unused"
-    const bgImg = await mup(eve, "hintergrund.png");
+    // a background image: an image of the wiki itself (not a page's), kept by "delete unused"
+    const bgRes = await fetch(`${BASE}/api/media?name=hintergrund.png`, {
+      method: "POST",
+      headers: {
+        origin: BASE,
+        "content-type": "application/octet-stream",
+        cookie: Object.entries(eve.jar)
+          .map(([k, v]) => `${k}=${v}`)
+          .join("; "),
+      },
+      body: readFileSync(new URL("./fixtures/meta.png", import.meta.url)),
+    });
+    const bgImg = { name: (await bgRes.json()).url.slice(7) };
     const withImg = {
       ...deepsea,
       background: { ...deepsea.background, imageOn: true, image: `/media/${bgImg.name}`, blur: 6, dim: 35 },
@@ -2977,6 +3011,203 @@ try {
     ok(
       (await admin.req("POST", `/api/pages/${trip}/translations/en/deepl`)).status === 400,
       "…and there are no drafts",
+    );
+  }
+
+  console.log("• picture folders of pages");
+  {
+    for (const u of ["pia", "paul"])
+      await admin.req("POST", "/api/users", { username: u, email: `${u}@example.com`, role: "editor", password: PW });
+    const pia = new Client();
+    const paul = new Client();
+    await pia.req("POST", "/api/auth/login", { username: "pia", password: PW });
+    await paul.req("POST", "/api/auth/login", { username: "paul", password: PW });
+    const fup = async (c, folder, name = "bild.png", buf = fx("meta.png"), origin = BASE) => {
+      const where = folder === null ? "/api/media" : `/api/media/folders/${folder}`;
+      const res = await fetch(`${BASE}${where}?name=${encodeURIComponent(name)}`, {
+        method: "POST",
+        headers: {
+          origin,
+          "content-type": "application/octet-stream",
+          cookie: Object.entries(c.jar)
+            .map(([k, v]) => `${k}=${v}`)
+            .join("; "),
+        },
+        body: buf,
+      });
+      return { status: res.status, json: await res.json().catch(() => ({})) };
+    };
+    const fdir = (folder) => path.join(DATA, "media", "pages", folder);
+    const folderOf = async (slug) => (await dbq("SELECT folder FROM pages WHERE slug = $1", [slug]))[0].folder;
+    const raw = (c, u) => c.req("GET", u, undefined, { raw: true });
+
+    // a new page: its editor brings a fresh folder, and what's uploaded while writing goes in there
+    const np = await pia.req("GET", "/new");
+    const draft = /\\?"folder\\?":\\?"([0-9a-f]{32})/.exec(np.text)?.[1];
+    ok(np.status === 200 && !!draft, "the new-page editor brings a picture folder of its own");
+    const u1 = await fup(pia, draft, "Lageplan.png");
+    ok(
+      u1.status === 201 && u1.json.title === "Lageplan.png" && existsSync(path.join(fdir(draft), u1.json.name)),
+      `an upload goes into the page's folder (${u1.status})`,
+    );
+    ok(!existsSync(path.join(DATA, "media", u1.json.name)), "…not among the wiki's own files");
+    ok(
+      (await raw(pia, `/media/${u1.json.name}`)).status === 200 &&
+        (await paul.req("GET", `/media/${u1.json.name}`)).status === 404 &&
+        (await anon.req("GET", `/media/${u1.json.name}`)).status === 404,
+      "a page that isn't saved yet: only its uploader sees its pictures",
+    );
+    ok(
+      (await paul.req("GET", `/api/media/folders/${draft}`)).status === 404 && (await fup(paul, draft)).status === 404,
+      "…and nobody else can use its folder",
+    );
+    ok(
+      (await anon.req("GET", `/api/media/folders/${draft}`)).status === 401 &&
+        (await bob.req("GET", `/api/media/folders/${draft}`)).status === 403 &&
+        (await fup(bob, draft)).status === 403,
+      "guests and viewers can't reach a picture folder",
+    );
+    ok(
+      (await fup(pia, draft, "x.png", fx("meta.png"), "https://evil.example")).status === 403,
+      "uploads into a folder are CSRF-protected",
+    );
+    ok(
+      (await fup(pia, "%2e%2e%2f%2e%2e%2fetc")).status === 404 &&
+        (await fup(pia, "ABCDEF0123456789abcdef0123456789")).status === 404,
+      "odd folder names are simply not found",
+    );
+    ok((await fup(pia, null)).status === 403, "editors upload into pages, not among the wiki's own files");
+
+    // saved: the page takes the folder, the pictures follow the page
+    const created = await pia.req("POST", "/api/pages", {
+      title: "Bilderseite",
+      content: `![Lageplan](/media/${u1.json.name})`,
+      folder: draft,
+    });
+    const bs = created.json.slug;
+    ok(created.status === 201 && (await folderOf(bs)) === draft, "the new page takes the folder it was written with");
+    ok((await raw(anon, `/media/${u1.json.name}`)).status === 200, "…and its pictures are as public as the page now");
+    ok(
+      (await paul.req("POST", "/api/pages", { title: "Klau", content: "", folder: draft })).status === 400 &&
+        (await paul.req("POST", "/api/pages", { title: "Klau", content: "", folder: "nope" })).status === 400 &&
+        (await paul.req("POST", "/api/pages", { title: "Klau", content: "", folder: 5 })).status === 400 &&
+        !(await dbq("SELECT 1 FROM pages WHERE title = 'Klau'")).length,
+      "a folder can't be taken twice, odd ones are refused",
+    );
+    const pp = await paul.req("POST", "/api/pages", { title: "Pauls Seite", content: "" });
+    const pf = await folderOf(pp.json.slug);
+    ok(pf !== draft && /^[0-9a-f]{32}$/.test(pf), "a page made without one gets a folder of its own");
+    const u2 = await fup(paul, pf, "geheim.png");
+
+    // renaming and deleting: only through the picture's own page
+    const ren = (c, folder, id, name) => c.req("PATCH", `/api/media/folders/${folder}/${id}`, { name });
+    ok(
+      (await ren(paul, pf, u1.json.id, "x")).status === 404 &&
+        (await ren(pia, draft, u2.json.id, "x")).status === 404 &&
+        (await pia.req("DELETE", `/api/media/folders/${draft}/${u2.json.id}`)).status === 404,
+      "another page's picture can't be reached through a page's folder",
+    );
+    ok(
+      (await ren(paul, draft, u1.json.id, "Übersicht")).status === 200 &&
+        (await ren(pia, draft, u1.json.id, "   ")).status === 400 &&
+        (await ren(pia, draft, "abc", "x")).status === 404,
+      "whoever may edit the page renames its pictures",
+    );
+    const disp = (await raw(anon, `/media/${u1.json.name}`)).headers.get("content-disposition") ?? "";
+    ok(disp.includes("filename*=UTF-8''%C3%9Cbersicht.png"), `a download carries the new name (${disp})`);
+    ok(
+      (await paul.req("DELETE", `/api/media/folders/${draft}/${u1.json.id}`)).status === 403,
+      "…deleting is for the uploader or an administrator",
+    );
+    // all language versions share the folder
+    ok(
+      (
+        await pia.req("PUT", `/api/pages/${bs}/translations/en`, {
+          title: "Picture page",
+          content: `![Map](/media/${u1.json.name})`,
+          expectedRev: 0,
+        })
+      ).status === 200,
+      "a language version shows the same picture",
+    );
+    const listed = await pia.req("GET", `/api/media/folders/${draft}`);
+    ok(
+      listed.status === 200 &&
+        listed.json.files.length === 1 &&
+        listed.json.files[0].title === "Übersicht" &&
+        JSON.stringify(listed.json.files[0].used_in) === JSON.stringify(["de", "en"]) &&
+        listed.json.files[0].can_delete === true,
+      `the folder lists the page's pictures and which languages show them (${listed.text.slice(0, 200)})`,
+    );
+    ok(
+      (await raw(pia, `/w/${bs}/edit/en`)).status === 200 &&
+        (await pia.req("GET", `/w/${bs}/edit/en`)).text.includes(draft),
+      "the version editor works with the same folder",
+    );
+
+    // a picture follows its page's visibility, also into downloads of other pages
+    await admin.req("PUT", `/api/pages/${pp.json.slug}/access`, { access: "admins" });
+    ok(
+      (await anon.req("GET", `/media/${u2.json.name}`)).status === 404 &&
+        (await paul.req("GET", `/media/${u2.json.name}`)).status === 404 &&
+        (await raw(admin, `/media/${u2.json.name}`)).status === 200,
+      "a private page's pictures are private",
+    );
+    ok((await paul.req("GET", `/api/media/folders/${pf}`)).status === 404, "…and so is its folder");
+    const brev = (await dbq("SELECT rev FROM pages WHERE slug = $1", [bs]))[0].rev;
+    await pia.req("PUT", `/api/pages/${bs}`, {
+      title: "Bilderseite",
+      content: `![Lageplan](/media/${u1.json.name})\n\n![Fremd](/media/${u2.json.name})`,
+      parentId: null,
+      expectedRev: Number(brev),
+    });
+    ok(
+      (await anon.req("GET", `/media/${u2.json.name}`)).status === 404,
+      "showing it on a public page doesn't make it public",
+    );
+    const hd = await anon.req("GET", `/api/pages/${bs}/html`);
+    ok(
+      hd.status === 200 && (hd.text.match(/data:image\/png;base64,/g) ?? []).length === 1,
+      "a download of the public page carries only the pictures its reader may see",
+    );
+
+    // deleted: for good only by the uploader (or an administrator) — and really gone
+    const fileU1 = path.join(fdir(draft), u1.json.name);
+    ok(
+      (await pia.req("DELETE", `/api/media/folders/${draft}/${u1.json.id}`)).status === 200 &&
+        !existsSync(fileU1) &&
+        (await anon.req("GET", `/media/${u1.json.name}`)).status === 404 &&
+        !(await dbq("SELECT 1 FROM media WHERE name = $1", [u1.json.name])).length,
+      "a deleted picture is gone: file, entry, address",
+    );
+
+    // the page in the trash keeps its pictures; deleted for good, its folder goes
+    const u3 = await fup(pia, draft, "noch-eins.png");
+    ok((await pia.req("DELETE", "/api/pages", { slugs: [bs] })).status === 200, "the page goes to the trash");
+    ok(
+      existsSync(path.join(fdir(draft), u3.json.name)) &&
+        (await pia.req("GET", `/api/media/folders/${draft}`)).status === 409 &&
+        (await fup(pia, draft)).status === 409,
+      "…its pictures wait with it, out of reach until it's restored",
+    );
+    const tid = (await dbq("SELECT id FROM trash WHERE folder = $1", [draft]))[0].id;
+    ok((await admin.req("POST", `/api/trash/${tid}/restore`)).status === 200, "restored");
+    ok(
+      (await folderOf(bs)) === draft && (await pia.req("GET", `/api/media/folders/${draft}`)).status === 200,
+      "…with the same folder",
+    );
+    await pia.req("DELETE", "/api/pages", { slugs: [bs] });
+    const tid2 = (await dbq("SELECT id FROM trash WHERE folder = $1", [draft]))[0].id;
+    ok((await admin.req("DELETE", `/api/trash/${tid2}`)).status === 200, "deleted for good");
+    ok(
+      !existsSync(fdir(draft)) && !(await dbq("SELECT 1 FROM media WHERE folder = $1", [draft])).length,
+      "…and its picture folder with it: files and entries",
+    );
+    ok(existsSync(path.join(fdir(pf), u2.json.name)), "other pages' pictures stay");
+    const audits = await dbq("SELECT event FROM audit_log WHERE event LIKE 'media.%' ORDER BY id DESC LIMIT 20");
+    ok(
+      audits.some((a) => a.event === "media.renamed"),
+      "renaming is in the security log",
     );
   }
 

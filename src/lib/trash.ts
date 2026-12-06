@@ -5,6 +5,7 @@ import { assertParentOk, getPage, getPageById, saveLinks, uniqueSlug, type PageR
 import { effectiveAccess, hiddenPages, type Level } from "./access";
 import { getSettings } from "./settings";
 import { reindexVersions } from "./translation";
+import { deleteFolders, FOLDER_RE, newFolder } from "./media";
 
 /** Deleted pages stay in the trash this long, then they are removed for good by the hourly job. */
 export const TRASH_DAYS = 30;
@@ -41,9 +42,9 @@ export async function trashPage(slug: string, userId: number | null): Promise<Pa
     if (eff > 0) await run(sql`UPDATE pages SET access = GREATEST(access, ${eff}) WHERE parent_id = ${p.id}`);
     const r = await one<{ id: number }>(
       sql`INSERT INTO trash(page_id, slug, title, parent_id, position, content, rev, created_by, updated_by,
-            created_at, updated_at, system_key, children, deleted_by, deleted_at, access, lang)
+            created_at, updated_at, system_key, children, deleted_by, deleted_at, access, lang, folder)
           SELECT id, slug, title, parent_id, position, content, rev, created_by, updated_by, created_at, updated_at,
-            system_key, ${JSON.stringify(children)}, ${userId}, ${t}, ${eff}, lang
+            system_key, ${JSON.stringify(children)}, ${userId}, ${t}, ${eff}, lang, folder
           FROM pages WHERE id = ${p.id} RETURNING id`,
     );
     await run(
@@ -161,6 +162,8 @@ export type TrashItem = {
   access: number;
   /** the language it was written in */
   lang: string | null;
+  /** its picture folder: the pictures wait in the trash with it (null: a new one on restore) */
+  folder: string | null;
 };
 
 /** One item of the trash, if someone at `level` may see it (null = internal, no check). */
@@ -234,6 +237,11 @@ export async function reinsertPage(
   }
   // the old id keeps links from the event stream and old backups stable, when it's still free
   const idFree = !(await one(sql`SELECT 1 FROM pages WHERE id = ${item.page_id}`));
+  // its pictures: the old folder, unless a page has it again (a restored backup); then a new one
+  const folder =
+    item.folder && FOLDER_RE.test(item.folder) && !(await one(sql`SELECT 1 FROM pages WHERE folder = ${item.folder}`))
+      ? item.folder
+      : newFolder();
   // a built-in page key must stay unique; if a new copy exists, the restored one is a normal page
   const sysKey =
     item.system_key && !(await one(sql`SELECT 1 FROM pages WHERE system_key = ${item.system_key}`))
@@ -241,12 +249,12 @@ export async function reinsertPage(
       : null;
   const r = await one<{ id: number }>(
     sql`INSERT INTO pages(id, slug, title, parent_id, position, content, rev, created_by, updated_by, created_at,
-          updated_at, system_key, access, lang)
+          updated_at, system_key, access, lang, folder)
         VALUES (COALESCE(${idFree ? item.page_id : null}::bigint, nextval(pg_get_serial_sequence('pages', 'id'))),
           ${slug}, ${item.title}, ${parentId}, ${item.position}, ${item.content}, ${item.rev},
           (SELECT id FROM users WHERE id = ${item.created_by}), (SELECT id FROM users WHERE id = ${item.updated_by}),
           ${item.created_at}, ${item.updated_at}, ${sysKey}, ${Math.min(2, Math.max(0, item.access))},
-          ${item.lang === "de" || item.lang === "en" ? item.lang : null})
+          ${item.lang === "de" || item.lang === "en" ? item.lang : null}, ${folder})
         RETURNING id`,
   );
   const pageId = r!.id;
@@ -350,23 +358,31 @@ const PAGE_TABLES: WipeTable[] = [
   "search_dirty",
 ];
 
-/** Removes for good — from the database files too, not just marked as deleted. */
+/** Removes for good — from the database files too, not just marked as deleted — with its pictures. */
 export async function purgeTrashItem(id: number, level: Level): Promise<TrashItem | undefined> {
   const item = await one<TrashItem>(sql`DELETE FROM trash WHERE id = ${id} AND access <= ${level} RETURNING *`);
-  if (item) await wipe(PAGE_TABLES);
+  if (item) await gone([item.folder]);
   return item;
 }
 
 /** Empties the trash of everything someone at `level` can see in it. */
 export async function emptyTrash(level: Level): Promise<number> {
-  const n = await run(sql`DELETE FROM trash WHERE access <= ${level}`);
-  if (n) await wipe(PAGE_TABLES);
-  return n;
+  const rows = await all<{ folder: string | null }>(sql`DELETE FROM trash WHERE access <= ${level} RETURNING folder`);
+  if (rows.length) await gone(rows.map((r) => r.folder));
+  return rows.length;
 }
 
 /** Called by the hourly retention job. */
 export async function purgeOldTrash(days = TRASH_DAYS): Promise<number> {
-  const n = await run(sql`DELETE FROM trash WHERE deleted_at < ${now() - days * 86400}`);
-  if (n) await wipe(PAGE_TABLES);
-  return n;
+  const rows = await all<{ folder: string | null }>(
+    sql`DELETE FROM trash WHERE deleted_at < ${now() - days * 86400} RETURNING folder`,
+  );
+  if (rows.length) await gone(rows.map((r) => r.folder));
+  return rows.length;
+}
+
+/** After pages left the trash for good: their picture folders go too (files and entries). */
+async function gone(folders: (string | null)[]) {
+  await wipe(PAGE_TABLES);
+  await deleteFolders(folders.filter((f): f is string => !!f));
 }

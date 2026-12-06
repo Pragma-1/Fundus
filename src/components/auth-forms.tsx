@@ -44,6 +44,7 @@ export function LoginForm({
   providers = [],
   notice,
   initialMfa = false,
+  publicRead = true,
 }: {
   next?: string;
   canRegister: boolean;
@@ -54,6 +55,8 @@ export function LoginForm({
   notice?: string | null;
   /** coming back from a provider: the account asks for its code */
   initialMfa?: boolean;
+  /** signed-out visitors may read (Settings → “Let signed-out visitors read”) */
+  publicRead?: boolean;
 }) {
   const t = useT();
   const router = useRouter();
@@ -103,7 +106,9 @@ export function LoginForm({
       <p className="lead">
         {mfa
           ? t("Open your authenticator app and type the 6-digit code. Lost your phone? Use one of your recovery codes.")
-          : t("Sign in to add and edit pages. Reading never needs an account.")}
+          : publicRead
+            ? t("Sign in to add and edit pages. Public pages can be read without an account.")
+            : t("Sign in to read, add and edit pages.")}
       </p>
       {s.error && <Notice kind="error">{s.error}</Notice>}
       {!s.error && notice && !mfa && <Notice kind="error">{notice}</Notice>}

@@ -26,8 +26,17 @@ import { Notice } from "./ui";
 import { useConfirm } from "./confirm";
 import { useDate, useT } from "./i18n";
 import { parseFrontMatter } from "@/lib/frontmatter";
+import { PagePictures, pictureLabel, pictureMarkdown, type Picture } from "./page-pictures";
 
-type Draft = { title: string; content: string; parentId: number | null; baseRev: number; savedAt: number };
+type Draft = {
+  title: string;
+  content: string;
+  parentId: number | null;
+  baseRev: number;
+  savedAt: number;
+  /** a new page's picture folder (its pictures are in there) */
+  folder?: string;
+};
 /** Browser storage can be missing or throw (private mode, quota); drafts are a convenience, never required. */
 const store = {
   get(k: string): Draft | null {
@@ -58,6 +67,8 @@ type Parent = { id: number; title: string; depth: number };
 type Props = {
   mode: "new" | "edit";
   slug?: string;
+  /** the page's picture folder (a new page: the one it will take); all its languages share it */
+  folder: string;
   initial: { title: string; content: string; parentId: number | null; rev: number };
   parents: Parent[];
   importMode?: boolean;
@@ -84,7 +95,17 @@ type Lang = "de" | "en";
 /** Language names, translated like any other text ("German" → "Deutsch"). */
 const LANG_NAME: Record<Lang, string> = { de: "German", en: "English" };
 
-export function Editor({ mode, slug, initial, parents, importMode = false, pageLang, tabs, version }: Props) {
+export function Editor({
+  mode,
+  slug,
+  folder: initialFolder,
+  initial,
+  parents,
+  importMode = false,
+  pageLang,
+  tabs,
+  version,
+}: Props) {
   const t = useT();
   const [confirmDialog, confirm] = useConfirm();
   const [importing, setImporting] = useState(importMode);
@@ -102,6 +123,8 @@ export function Editor({ mode, slug, initial, parents, importMode = false, pageL
   const area = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [folder, setFolder] = useState(initialFolder);
+  const [picsKey, setPicsKey] = useState(0);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const mdInput = useRef<HTMLInputElement>(null);
   const date = useDate();
@@ -154,11 +177,18 @@ export function Editor({ mode, slug, initial, parents, importMode = false, pageL
     if (!dirty || saved.current || offer) return;
     const h = setTimeout(
       () =>
-        store.set(draftKey, { title, content, parentId, baseRev: initial.rev, savedAt: Math.floor(Date.now() / 1000) }),
+        store.set(draftKey, {
+          title,
+          content,
+          parentId,
+          baseRev: initial.rev,
+          savedAt: Math.floor(Date.now() / 1000),
+          ...(mode === "new" ? { folder } : {}),
+        }),
       800,
     );
     return () => clearTimeout(h);
-  }, [title, content, parentId, dirty, draftKey, initial.rev, offer]);
+  }, [title, content, parentId, dirty, draftKey, initial.rev, offer, mode, folder]);
 
   /** An HTML file: the server turns it into Markdown (and stores the pictures inside it like uploads). */
   const openHtml = async (f: File) => {
@@ -180,7 +210,7 @@ export function Editor({ mode, slug, initial, parents, importMode = false, pageL
     setUploading(f.name);
     let r: { ok: boolean; data: { title?: string | null; content?: string; warnings?: string[]; error?: string } };
     try {
-      const res = await fetch("/api/import/html", {
+      const res = await fetch(`/api/import/html?folder=${folder}`, {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "text/html" },
@@ -197,6 +227,7 @@ export function Editor({ mode, slug, initial, parents, importMode = false, pageL
       return;
     }
     setContent(r.data.content);
+    setPicsKey((k) => k + 1);
     const newTitle = (r.data.title ?? f.name.replace(/\.html?$/i, "")).trim().slice(0, 120);
     if (!title.trim() || importing) setTitle(newTitle);
     if (r.data.warnings?.length) setNote(r.data.warnings.join(" "));
@@ -276,13 +307,14 @@ export function Editor({ mode, slug, initial, parents, importMode = false, pageL
       text: (before.length === 0 || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n") + text + "\n",
     }));
 
-  // Uploads: the file goes up as the raw request body; the server decides the type from its bytes.
+  // Uploads go into this page's folder: the file goes up as the raw request body; the server
+  // decides the type from its bytes.
   const upload = async (files: FileList | File[]) => {
     for (const f of Array.from(files)) {
       setUploading(f.name);
       setError(null);
       try {
-        const res = await fetch(`/api/media?name=${encodeURIComponent(f.name.slice(0, 120))}`, {
+        const res = await fetch(`/api/media/folders/${folder}?name=${encodeURIComponent(f.name.slice(0, 120))}`, {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/octet-stream" },
@@ -293,16 +325,36 @@ export function Editor({ mode, slug, initial, parents, importMode = false, pageL
           setError(t(d.error ?? "Upload failed."));
           break;
         }
-        const label =
-          (d.name ?? "").replace(/\.[^.]+$/, "").replace(/[[\]]/g, "") ||
-          (d.kind === "video" ? t("Video") : t("Image"));
-        block(d.kind === "video" ? `@[${label}](${d.url})` : `![${label}](${d.url})`);
+        block(pictureMarkdown(d, d.kind === "video" ? t("Video") : t("Image")));
+        setPicsKey((k) => k + 1);
       } catch {
         setError(t("Can’t reach the server. Check your connection."));
         break;
       }
     }
     setUploading(null);
+    setPicsKey((k) => k + 1);
+  };
+
+  /** A picture of this page got another name: where the text describes it by its old name, the new one. */
+  const renamedPicture = (p: Picture, oldTitle: string | null) => {
+    const from = pictureLabel(oldTitle);
+    const to = pictureLabel(p.title);
+    if (!from || !to || from === to) return;
+    const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    setContent((c) =>
+      c.replace(
+        new RegExp(`([!@])\\[${esc(from)}\\]\\(/media/${esc(p.name)}\\)`, "g"),
+        (_m, mark: string) => `${mark}[${to}](/media/${p.name})`,
+      ),
+    );
+  };
+  /** A picture of this page was deleted: out of the text (a line of its own goes entirely). */
+  const deletedPicture = (p: Picture) => {
+    const ref = `[!@]\\[(?:\\\\.|[^\\]\\\\])*\\]\\(/media/${p.name.replace(/[.]/g, "\\.")}\\)`;
+    setContent((c) =>
+      c.replace(new RegExp(`^[ \\t]*${ref}[ \\t]*(?:\\r?\\n|$)`, "gm"), "").replace(new RegExp(ref, "g"), ""),
+    );
   };
   const insertVideoLink = () => {
     const url = (videoUrl ?? "").trim();
@@ -323,6 +375,7 @@ export function Editor({ mode, slug, initial, parents, importMode = false, pageL
       parentId,
       comment: comment.trim() || undefined,
       ...(pageLang && lang ? { lang } : {}),
+      ...(mode === "new" ? { folder } : {}),
     };
     const r = version
       ? await call<{ slug: string }>(`/api/pages/${slug}/translations/${version.lang}`, "PUT", {
@@ -345,7 +398,22 @@ export function Editor({ mode, slug, initial, parents, importMode = false, pageL
     // seen by readers of that language)
     router.push(`/w/${r.data.slug ?? slug}`);
     router.refresh();
-  }, [title, content, parentId, comment, mode, slug, initial.rev, router, version, pageLang, lang, t, draftKey]);
+  }, [
+    title,
+    content,
+    parentId,
+    comment,
+    mode,
+    slug,
+    initial.rev,
+    router,
+    version,
+    pageLang,
+    lang,
+    t,
+    draftKey,
+    folder,
+  ]);
 
   /** Replaces title and text, asking first when there is something to lose. */
   const replaceText = async (next: { title: string; content: string }, ask: { title: string; body: string }) => {
@@ -611,6 +679,8 @@ export function Editor({ mode, slug, initial, parents, importMode = false, pageL
                   setTitle(offer.title);
                   setContent(offer.content);
                   setParentId(offer.parentId);
+                  // a new page's draft brings its picture folder back (the pictures are in there)
+                  if (mode === "new" && offer.folder && /^[0-9a-f]{32}$/.test(offer.folder)) setFolder(offer.folder);
                   setOffer(null);
                 }}
               >
@@ -813,6 +883,20 @@ export function Editor({ mode, slug, initial, parents, importMode = false, pageL
           />
         </div>
       </div>
+      <PagePictures
+        folder={folder}
+        content={content}
+        lang={version ? version.lang : (lang ?? pageLang?.value ?? null)}
+        refresh={picsKey}
+        confirm={confirm}
+        onInsert={(p) => {
+          setPane("write");
+          block(pictureMarkdown(p, p.kind === "video" ? t("Video") : t("Image")));
+        }}
+        onRenamed={renamedPicture}
+        onDeleted={deletedPicture}
+        onError={setError}
+      />
       <div className="editor-bar">
         <span className="hint">{dirty ? t("Unsaved changes · Ctrl/⌘+S to save") : t("No changes yet")}</span>
         <div className="row editor-save">

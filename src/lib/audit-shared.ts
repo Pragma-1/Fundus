@@ -76,6 +76,7 @@ export const EVENT_LABELS: Record<string, string> = {
   "admin.import": msg("Content imported"),
   "media.uploaded": msg("File uploaded"),
   "media.deleted": msg("File deleted"),
+  "media.renamed": msg("Picture renamed"),
   "page.created": msg("Page created"),
   "page.deleted": msg("Page deleted"),
   "page.trashed": msg("Page moved to the trash"),

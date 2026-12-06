@@ -2713,6 +2713,73 @@ select.input {
   border: 1px solid var(--line);
   border-bottom: 0;
 }
+/* the pictures and videos of the page being edited */
+.page-pictures {
+  margin-top: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--panel);
+}
+.page-pictures > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.page-pictures > summary::-webkit-details-marker {
+  display: none;
+}
+.page-pictures > summary::after {
+  content: "▸";
+  margin-left: auto;
+  color: var(--ink-2);
+  transition: transform 0.15s;
+}
+.page-pictures[open] > summary::after {
+  transform: rotate(90deg);
+}
+.page-pictures > .hint {
+  margin: 0.5rem 0;
+}
+.pp-list {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+  margin: 0.5rem 0 0.2rem;
+}
+.pp-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+.pp-item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.pp-name {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.pp-name strong {
+  overflow-wrap: anywhere;
+}
+.pp-rename .input {
+  width: min(18rem, 60vw);
+  padding: 0.3rem 0.5rem;
+}
+.pp-actions {
+  gap: 0.35rem;
+  flex-wrap: nowrap;
+}
 .file-cell {
   display: flex;
   gap: 0.7rem;

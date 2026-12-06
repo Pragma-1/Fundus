@@ -25,11 +25,15 @@ type File = {
   in_history: boolean;
   /** the background image, or used in the custom CSS */
   in_settings: boolean;
+  /** whose it is: a page's folder, a page in the trash, a new page not saved yet, the wiki itself */
+  place: "page" | "trash" | "draft" | "wiki";
+  page_slug: string | null;
+  page_title: string | null;
 };
 const size = (b: number) =>
   b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
-/** Nothing current shows it: no page, no page in the trash. */
-const unusedFile = (f: File) => f.used_in === 0 && f.in_trash === 0 && !f.in_settings;
+/** Nothing current shows it: no page, no page in the trash (a page still being written isn't counted). */
+const unusedFile = (f: File) => f.used_in === 0 && f.in_trash === 0 && !f.in_settings && f.place !== "draft";
 
 export function MediaPanel({ files, used, quota }: { files: File[]; used: number; quota: number }) {
   const t = useT();
@@ -216,7 +220,7 @@ export function MediaPanel({ files, used, quota }: { files: File[]; used: number
       {dialog}
       <p className="hint">
         {t(
-          "Editors upload images and videos in the page editor (button, paste or drag & drop). Metadata such as GPS location is removed from images on upload.",
+          "Each page keeps its pictures and videos in a folder of its own, shared by its language versions: editors add, rename and delete them in the page editor (button, paste or drag & drop). A page deleted for good takes its folder with it. Metadata such as GPS location is removed from images on upload.",
         )}
       </p>
       <div className="pm-bar" role="toolbar" aria-label={t("Selection")}>
@@ -322,6 +326,20 @@ export function MediaPanel({ files, used, quota }: { files: File[]; used: number
                       <strong>{f.original_name ?? f.name}</strong>
                       <br />
                       <span className="hint mono">{f.mime}</span>
+                      <br />
+                      <span className="hint">
+                        {f.place === "page" && f.page_slug ? (
+                          <>
+                            {t("Page:")} <a href={`/w/${f.page_slug}`}>{f.page_title}</a>
+                          </>
+                        ) : f.place === "trash" ? (
+                          t("Page in the trash: {title}", { title: f.page_title ?? "" })
+                        ) : f.place === "draft" ? (
+                          t("A new page that isn’t saved yet")
+                        ) : (
+                          t("The wiki’s own (not a page’s)")
+                        )}
+                      </span>
                     </span>
                   </div>
                 </td>
@@ -333,25 +351,27 @@ export function MediaPanel({ files, used, quota }: { files: File[]; used: number
                 </td>
                 <td>{usage(f)}</td>
                 <td className="right nowrap">
-                  <button
-                    type="button"
-                    className="btn ghost sm"
-                    title={t("Copy Markdown")}
-                    onClick={async () => {
-                      const done = await copyText(
-                        f.kind === "video"
-                          ? `@[${f.original_name ?? ""}](/media/${f.name})`
-                          : `![${f.original_name ?? ""}](/media/${f.name})`,
-                      );
-                      setNote(
-                        done
-                          ? { ok: true, text: t("Copied") }
-                          : { ok: false, text: t("Copying didn’t work in this browser.") },
-                      );
-                    }}
-                  >
-                    <Copy size={15} aria-hidden />
-                  </button>{" "}
+                  {f.place === "wiki" && (
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      title={t("Copy Markdown")}
+                      onClick={async () => {
+                        const done = await copyText(
+                          f.kind === "video"
+                            ? `@[${f.original_name ?? ""}](/media/${f.name})`
+                            : `![${f.original_name ?? ""}](/media/${f.name})`,
+                        );
+                        setNote(
+                          done
+                            ? { ok: true, text: t("Copied") }
+                            : { ok: false, text: t("Copying didn’t work in this browser.") },
+                        );
+                      }}
+                    >
+                      <Copy size={15} aria-hidden />
+                    </button>
+                  )}{" "}
                   <a
                     className="btn ghost sm"
                     href={`/media/${f.name}`}

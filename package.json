@@ -1,6 +1,6 @@
 {
   "name": "fundus",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "pretest": "node scripts/fonts.mjs",
+    "prepare": "node scripts/install-hooks.mjs",
     "test": "vitest run",
     "test:e2e": "node tests/e2e.mjs",
     "format": "prettier --write .",

@@ -1,0 +1,23 @@
+# Trivy (https://trivy.dev): what is checked before every push (scripts/hooks/pre-push) and in CI.
+# A finding stops the push or the build; .trivyignore lists the IDs that don't apply, with why.
+exit-code: 1
+severity:
+  - HIGH
+  - CRITICAL
+scan:
+  scanners:
+    - vuln # known vulnerabilities in the dependencies (package-lock.json)
+    - secret # keys, tokens, passwords
+    - misconfig # Dockerfile, docker.yaml
+  # what a working copy has but the repository doesn't (a pushed commit has none of these)
+  skip-dirs:
+    - node_modules
+    - .next
+    - coverage
+    - data
+    - db
+    - backups
+    - public/fonts
+vulnerability:
+  # only what can be fixed: a vulnerability without a fixed version would block every push
+  ignore-unfixed: true

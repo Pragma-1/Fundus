@@ -3,14 +3,15 @@ import { getSettings } from "./settings";
 import { purgeLockouts } from "./lockout";
 import { purgeRateLimits } from "./rate-limit";
 import { purgeOldTrash } from "./trash";
-import { sweepMediaDir } from "./media";
+import { adoptSharedMedia, purgeDraftFolders, sweepMediaDir } from "./media";
 import { purgeExpiredShares } from "./shares";
 
 /**
  * Storage limitation (Art. 5(1)(e) GDPR): IP addresses in the security log are removed after
  * `ip_retention_days`, whole entries after `log_retention_days`; expired sessions, reset links,
  * counters, lock-outs and expired shared links are dropped, and pages that have been in the trash for 30 days are deleted
- * for good. Runs at start-up and then hourly.
+ * for good (with their pictures), like the pictures of new pages never saved after a day.
+ * Runs at start-up and then hourly.
  */
 export async function purgeExpired() {
   const cfg = await getSettings();
@@ -31,6 +32,8 @@ export async function purgeExpired() {
   );
   await purgeRateLimits();
   await purgeLockouts();
+  await adoptSharedMedia(); // files from before picture folders (or from an import) that one page shows
+  await purgeDraftFolders();
   await sweepMediaDir(); // files a crash left behind without an entry
   // expired IPs and entries leave the database files too; also retries wipes that had to wait
   const tables: WipeTable[] = [];

@@ -23,7 +23,16 @@ import { pageHtml, siteIndexHtml } from "./html-export";
 import type { Lang } from "./i18n";
 import { getTree, getVisiblePage, createPage, updatePage, type TreeNode } from "./pages";
 import { hiddenPages, type Level } from "./access";
-import { LIMITS as MEDIA, MEDIA_DIR, sniff, stripImage, type MediaRow } from "./media";
+import {
+  adoptSharedMedia,
+  LIMITS as MEDIA,
+  locateMedia,
+  MEDIA_DIR,
+  privateMedia,
+  sniff,
+  stripImage,
+  type MediaRow,
+} from "./media";
 import { HttpError, slugify } from "./validate";
 import { decodeHtml, HTML_LIMITS, htmlToMarkdown } from "./html-import";
 
@@ -126,19 +135,14 @@ export function exportWikiZip(
         rev: number;
         updated_at: number;
       }>(sql`SELECT id, slug, title, content, access, rev, updated_at FROM pages`);
-      const hidden = await hiddenPages(level);
       const byId = new Map(pages.map((p) => [p.id, p]));
-      const refs = (ps: typeof pages) =>
-        new Set(
-          ps.flatMap((p) => [...p.content.matchAll(/\/media\/([A-Za-z0-9_-]{8,60}\.[a-z0-9]{2,5})/g)].map((m) => m[1])),
-        );
-      const shown = refs(pages.filter((p) => !hidden.has(p.id)));
-      const onlyHidden = refs(pages.filter((p) => hidden.has(p.id)));
+      // the files the person may see (a private page's pictures only with the page; no unsaved page's)
+      const priv = await privateMedia(level);
       const media = (
-        await all<Pick<MediaRow, "name" | "original_name" | "mime">>(
-          sql`SELECT name, original_name, mime FROM media ORDER BY id`,
+        await all<Pick<MediaRow, "name" | "original_name" | "mime" | "folder">>(
+          sql`SELECT name, original_name, mime, folder FROM media ORDER BY id`,
         )
-      ).filter((m) => shown.has(m.name) || !onlyHidden.has(m.name));
+      ).filter((m) => !priv.has(m.name));
       addText(
         "fundus.json",
         JSON.stringify(
@@ -194,8 +198,8 @@ export function exportWikiZip(
         await drained();
       }
       for (const m of media) {
-        const file = path.join(/* turbopackIgnore: true */ MEDIA_DIR(), m.name);
-        if (!existsSync(file)) continue;
+        const file = locateMedia(m);
+        if (!file) continue;
         const entry = new ZipPassThrough(`_media/${m.name}`); // images/videos are already compressed
         zip.add(entry);
         const fh = await open(file, "r");
@@ -1033,6 +1037,10 @@ async function plan(
         result.created++;
       }
     });
+    // the files go into the folder of the page that shows them (those several pages show stay shared)
+    await adoptSharedMedia().catch((e: unknown) =>
+      console.error("[import] picture folders:", e instanceof Error ? e.message : e),
+    );
     return result;
   } catch (e) {
     // roll back stored media too, so a failed import leaves nothing behind

@@ -5,6 +5,7 @@ import { getTree, parentOptions } from "@/lib/pages";
 import { levelOf } from "@/lib/access";
 import { getLang, getT } from "@/lib/i18n-server";
 import { localTree, localVersions } from "@/lib/system-pages";
+import { newFolder } from "@/lib/media";
 export const dynamic = "force-dynamic";
 export async function generateMetadata() {
   return { title: (await getT())("New page") };
@@ -25,6 +26,8 @@ export default async function NewPage({
     <Shell live={false} wide>
       <Editor
         mode="new"
+        // the new page's picture folder: what's uploaded while writing goes in there
+        folder={newFolder()}
         initial={{ title: "", content: "", parentId, rev: 0 }}
         parents={parents}
         importMode={sp.import === "1"}

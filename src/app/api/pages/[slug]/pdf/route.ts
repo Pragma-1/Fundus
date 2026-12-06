@@ -2,6 +2,7 @@ import { api } from "@/lib/api";
 import { BASE_URL } from "@/lib/config";
 import { levelOf } from "@/lib/access";
 import { getVisiblePage } from "@/lib/pages";
+import { mayViewMedia, mediaFilesFor } from "@/lib/media";
 import { pdfResponse } from "@/lib/pdf-response";
 import { consume } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
@@ -28,6 +29,7 @@ export const GET = api<{ slug: string }>(
       lang,
       siteName: (await getSettings()).site_name,
       pageUrl: `${BASE_URL}/w/${page.slug}`,
+      files: await mediaFilesFor([page.content], (m) => mayViewMedia(m, levelOf(user), user?.id ?? null)),
     });
   },
   { readGate: true },

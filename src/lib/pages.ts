@@ -3,6 +3,7 @@ import { LIMITS } from "./config";
 import { HttpError, slugify } from "./validate";
 import { publish } from "./events";
 import { effectiveAccess, hiddenPages, inheritedAccess, visibleId, type Level } from "./access";
+import { assertFolderClaimable, newFolder } from "./media";
 
 /* ------------------------------------------------------------------ links */
 
@@ -105,6 +106,8 @@ export type PageRow = {
   access: number;
   /** the language it is written in; null: the wiki's default language */
   lang: "de" | "en" | null;
+  /** its picture folder (a stable random id; shared by its language versions) */
+  folder: string;
 };
 export type TreeNode = {
   id: number;
@@ -248,12 +251,16 @@ export async function createPage(input: {
   access?: Level;
   slug?: string;
   comment?: string | null;
+  /** the picture folder its editor uploaded into while writing it (a new one otherwise) */
+  folder?: string;
 }): Promise<PageRow> {
   const t = now();
   const access = Math.min(input.access ?? 0, input.level) as Level;
   let eff: Level = 0;
   const page = await tx(async () => {
     await assertParentOk(null, input.parentId, input.level);
+    if (input.folder !== undefined) await assertFolderClaimable(input.folder, input.userId);
+    const folder = input.folder ?? newFolder();
     const slug = await uniqueSlug(slugify(input.slug || input.title));
     const pos =
       (
@@ -264,9 +271,9 @@ export async function createPage(input: {
       )?.n ?? 1;
     const r = await one<{ id: number }>(
       sql`INSERT INTO pages(slug, title, parent_id, position, content, rev, created_by, updated_by, created_at, updated_at,
-            access)
+            access, folder)
           VALUES (${slug}, ${input.title}, ${input.parentId}, ${pos}, ${input.content}, 1,
-                  ${input.userId}, ${input.userId}, ${t}, ${t}, ${access})
+                  ${input.userId}, ${input.userId}, ${t}, ${t}, ${access}, ${folder})
           RETURNING id`,
     );
     const id = r!.id;

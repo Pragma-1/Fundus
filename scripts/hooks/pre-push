@@ -1,0 +1,63 @@
+#!/bin/sh
+# Before anything is pushed, Trivy (https://trivy.dev) checks it and stops the push on a HIGH or
+# CRITICAL finding:
+#   - the files of every pushed branch or tag as they will be on the remote: known vulnerabilities
+#     in the dependencies (package-lock.json), secrets, misconfigurations (Dockerfile, compose);
+#   - every line the pushed commits add: secrets (a key committed and removed again is still pushed).
+# The settings are the pushed commit's own trivy.yaml and .trivyignore, as in CI.
+# `npm install` turns this hook on (git config core.hooksPath scripts/hooks). POSIX sh, so it runs
+# on Linux, macOS and with Git for Windows. `git push --no-verify` skips it; CI scans again.
+set -eu
+
+if ! command -v trivy >/dev/null 2>&1; then
+  cat >&2 <<'MSG'
+pre-push: Trivy isn't installed, so nothing could be checked: the push was stopped.
+  Install it: https://trivy.dev/latest/getting-started/installation/
+  On Linux and macOS, `sh scripts/install-trivy.sh` installs the version CI uses.
+  Only if you must push without the check: git push --no-verify (CI still scans).
+MSG
+  exit 1
+fi
+
+# the "no commit" id of this repository's hash (40 zeros for SHA-1, 64 for SHA-256)
+zero=$(git hash-object --stdin </dev/null | tr '0-9a-f' '0')
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/fundus-pre-push.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM
+
+failed=0
+n=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # deleting a branch or tag sends nothing
+  # the commits this push sends: those after the remote's tip if it's known here, else all that
+  # no remote has yet
+  if [ "$remote_sha" != "$zero" ] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    set -- "$remote_sha..$local_sha"
+  else
+    set -- "$local_sha" --not --remotes
+  fi
+  [ -n "$(git rev-list -n 1 "$@" </dev/null)" ] || continue # nothing new
+  n=$((n + 1))
+  dir="$tmp/$n"
+  mkdir -p "$dir/tree"
+  echo "pre-push: Trivy checks $local_ref ($(git rev-parse --short "$local_sha")) for $remote_ref" >&2
+  git archive --format=tar "$local_sha" </dev/null | tar -xf - -C "$dir/tree"
+  # only the lines the commits add (removed lines were pushed before, or never)
+  git log -p --no-color --no-ext-diff --format='commit %H' "$@" </dev/null | grep '^+' >"$dir/added.txt" || true
+  opts="--exit-code 1"
+  [ -f "$dir/tree/trivy.yaml" ] && opts="$opts --config $dir/tree/trivy.yaml"
+  [ -f "$dir/tree/.trivyignore" ] && opts="$opts --ignorefile $dir/tree/.trivyignore"
+  # shellcheck disable=SC2086 # $opts holds separate words (and the temp path has no spaces)
+  trivy fs $opts "$dir/tree" </dev/null || failed=1
+  # shellcheck disable=SC2086
+  trivy fs $opts --scanners secret "$dir/added.txt" </dev/null || failed=1
+done
+
+if [ "$failed" -ne 0 ]; then
+  cat >&2 <<'MSG'
+pre-push: Trivy found something (above), or couldn't finish its check: nothing was pushed.
+  Fix it (update the dependency, remove the secret from the commits and revoke it), or, for a
+  finding that doesn't apply, add its ID to .trivyignore with a comment saying why.
+MSG
+  exit 1
+fi

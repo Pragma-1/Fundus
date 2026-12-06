@@ -1,9 +1,8 @@
 import { pagePdf, type PdfPage } from "./pdf";
-import type { Lang } from "./i18n";
 import { disposition } from "./download";
 
 /** A page as a PDF download. */
-export async function pdfResponse(page: PdfPage, opts: { lang: Lang; siteName: string; pageUrl: string }) {
+export async function pdfResponse(page: PdfPage, opts: Parameters<typeof pagePdf>[1]) {
   const pdf = await pagePdf(page, opts);
   return new Response(new Uint8Array(pdf), {
     headers: {

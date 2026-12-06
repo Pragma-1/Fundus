@@ -80,7 +80,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const users = await listUsers();
   const locked = users.filter((u) => u.locked_until).length;
   // files only private pages beyond this person's level show are left out, like those pages
-  const priv = tab === "appearance" || tab === "media" ? await privateMedia(levelOf(user)) : new Set<string>();
+  const priv = tab === "appearance" || tab === "media" ? await privateMedia(levelOf(user), user.id) : new Set<string>();
   const tabs: { id: Tab; label: string; icon: typeof Users; badge?: number }[] = [
     { id: "general", label: t("General"), icon: SlidersHorizontal },
     { id: "appearance", label: t("Appearance"), icon: Palette },
@@ -135,7 +135,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           initialCss={cfg.custom_css}
           isOwner={user.isOwner}
           images={(await listMedia())
-            .filter((m) => m.kind === "image" && m.mime !== "image/svg+xml" && !priv.has(m.name))
+            // the wiki's own pictures: a page's pictures go when the page goes
+            .filter((m) => m.kind === "image" && m.place === "wiki" && !priv.has(m.name))
             .map((m) => ({ name: m.name, title: m.original_name ?? m.name }))}
         />
       )}

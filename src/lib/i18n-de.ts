@@ -124,8 +124,9 @@ export const DE: Record<string, string> = {
   "Enter your code": "Code eingeben",
   "Open your authenticator app and type the 6-digit code. Lost your phone? Use one of your recovery codes.":
     "Öffnen Sie Ihre Authenticator-App und geben Sie den 6-stelligen Code ein. Handy verloren? Nutzen Sie einen Ihrer Wiederherstellungscodes.",
-  "Sign in to add and edit pages. Reading never needs an account.":
-    "Melden Sie sich an, um Seiten anzulegen und zu bearbeiten. Zum Lesen brauchen Sie kein Konto.",
+  "Sign in to add and edit pages. Public pages can be read without an account.":
+    "Melden Sie sich an, um Seiten anzulegen und zu bearbeiten. Öffentliche Seiten können Sie ohne Konto lesen.",
+  "Sign in to read, add and edit pages.": "Melden Sie sich an, um Seiten zu lesen, anzulegen und zu bearbeiten.",
   "Username or e-mail": "Benutzername oder E-Mail",
   Password: "Passwort",
   "Forgot your password?": "Passwort vergessen?",
@@ -546,8 +547,8 @@ export const DE: Record<string, string> = {
   Show: "Anzeigen",
   "All files": "Alle Dateien",
   "Unused files only": "Nur ungenutzte Dateien",
-  "Editors upload images and videos in the page editor (button, paste or drag & drop). Metadata such as GPS location is removed from images on upload.":
-    "Bilder und Videos werden im Seiteneditor hochgeladen (Schaltfläche, Einfügen oder Ziehen & Ablegen). Metadaten wie der GPS-Standort werden beim Hochladen aus Bildern entfernt.",
+  "Each page keeps its pictures and videos in a folder of its own, shared by its language versions: editors add, rename and delete them in the page editor (button, paste or drag & drop). A page deleted for good takes its folder with it. Metadata such as GPS location is removed from images on upload.":
+    "Jede Seite hat einen eigenen Ordner für ihre Bilder und Videos, den sich ihre Sprachfassungen teilen: Bearbeiter fügen sie im Seiteneditor hinzu, benennen sie um und löschen sie (Schaltfläche, Einfügen oder Ziehen & Ablegen). Wird eine Seite endgültig gelöscht, verschwindet ihr Ordner mit. Metadaten wie der GPS-Standort werden beim Hochladen aus Bildern entfernt.",
   File: "Datei",
   Size: "Größe",
   Uploaded: "Hochgeladen",
@@ -1761,4 +1762,30 @@ export const DE: Record<string, string> = {
     "Fassungen privaterer Seiten schreiben Bearbeiter von Hand: Dort wird DeepL nicht angeboten. Gesendet werden nur der Titel und die Wörter: keine Konten, keine Adressen von Links oder Bildern, kein Code.",
   "Language versions of pages: {n}": "Sprachfassungen von Seiten: {n}",
   "DeepL: {used} of {limit} characters used this month": "DeepL: {used} von {limit} Zeichen in diesem Monat verbraucht",
+
+  // ---------- pictures of a page ----------
+  "Invalid picture folder.": "Ungültiger Bilderordner.",
+  "This page is in the trash. Restore it first.": "Diese Seite liegt im Papierkorb. Stellen Sie sie zuerst wieder her.",
+  "Enter a name.": "Geben Sie einen Namen ein.",
+  "Picture renamed": "Bild umbenannt",
+  "Page:": "Seite:",
+  "Page in the trash: {title}": "Seite im Papierkorb: {title}",
+  "A new page that isn’t saved yet": "Eine neue Seite, die noch nicht gespeichert ist",
+  "The wiki’s own (not a page’s)": "Gehört dem Wiki (keiner Seite)",
+  "Delete this picture for good?": "Dieses Bild endgültig löschen?",
+  "It is taken out of the text in the editor.": "Es wird aus dem Text im Editor entfernt.",
+  "The version in {langs} shows it too; there it will appear as missing until it is edited.":
+    "Die Fassung auf {langs} zeigt es auch; dort fehlt es, bis sie bearbeitet wird.",
+  "The file is deleted from the disk and the database; older versions of the page will miss it. Only backups made before keep a copy.":
+    "Die Datei wird von der Festplatte und aus der Datenbank gelöscht; älteren Versionen der Seite fehlt sie dann. Nur vorher erstellte Sicherungen behalten eine Kopie.",
+  "Pictures and videos of this page": "Bilder und Videos dieser Seite",
+  "They belong to this page and its language versions only. Upload with the toolbar, by pasting or by dragging them into the text; deleting the page for good deletes them too.":
+    "Sie gehören nur zu dieser Seite und ihren Sprachfassungen. Hochladen über die Werkzeugleiste, durch Einfügen oder durch Ziehen in den Text; wird die Seite endgültig gelöscht, werden sie mitgelöscht.",
+  "No pictures or videos yet.": "Noch keine Bilder oder Videos.",
+  "New name": "Neuer Name",
+  "in this text": "in diesem Text",
+  "not in this text": "nicht in diesem Text",
+  "also in {langs}": "auch auf {langs}",
+  "Rename “{title}”": "„{title}“ umbenennen",
+  "Delete “{title}”": "„{title}“ löschen",
 };

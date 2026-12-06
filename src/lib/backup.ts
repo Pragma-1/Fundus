@@ -22,7 +22,7 @@ import { all, one, run, sql, syncIdentity, tx, now, type Sql } from "./db";
 import { effectiveAccess, type Level } from "./access";
 import { SCHEMA_VERSION } from "./schema";
 import { decrypt, encrypt } from "./crypto";
-import { MEDIA_DIR } from "./media";
+import { adoptSharedMedia, FOLDER_RE, locateMedia, MEDIA_DIR, mediaPath, newFolder } from "./media";
 import { getSettings, type Settings } from "./settings";
 import { HttpError } from "./validate";
 import { waitForDrain } from "./stream-util";
@@ -127,9 +127,10 @@ export const TABLES = {
     "system_key",
     "access",
     "lang",
+    "folder",
   ],
   page_revisions: ["id", "page_id", "rev", "title", "content", "author_id", "created_at", "comment", "restored_from"],
-  media: ["id", "name", "mime", "kind", "size", "original_name", "created_by", "created_at"],
+  media: ["id", "name", "mime", "kind", "size", "original_name", "created_by", "created_at", "folder"],
   legal_pages: ["key", "lang", "content", "updated_by", "updated_at"],
   totp_devices: ["id", "user_id", "name", "secret_enc", "last_step", "created_at", "last_used_at"],
   user_identities: ["id", "user_id", "provider", "subject", "email", "created_at", "last_used_at"],
@@ -152,6 +153,7 @@ export const TABLES = {
     "deleted_at",
     "access",
     "lang",
+    "folder",
   ],
   trash_revisions: [
     "trash_id",
@@ -221,9 +223,12 @@ export type Table = keyof typeof TABLES;
  * is restored. (Tables a backup doesn't have at all are simply empty after the restore.)
  */
 const ADDED_COLUMNS: Partial<Record<Table, Record<string, number | null>>> = {
-  pages: { lang: null }, // schema 2: the wiki's default language
-  trash: { lang: null },
+  pages: { lang: null, folder: null }, // schema 2: the wiki's default language; 3: see FOLDER_OF
+  trash: { lang: null, folder: null },
+  media: { folder: null }, // schema 3: the wiki's own; those one page shows move into its folder after the restore
 };
+/** Where pages' and the trash's picture folder is in a row; a backup from before folders gets new ones. */
+const FOLDER_OF = { pages: TABLES.pages.indexOf("folder"), trash: TABLES.trash.indexOf("folder") };
 /** Insert order (foreign keys); pages' parent links are set in a second pass. */
 const ORDER: readonly Table[] = [
   "users",
@@ -462,7 +467,7 @@ async function dumpData(id: string, file: string) {
   const counts = Object.fromEntries(ORDER.map((t) => [t, 0])) as Record<Table, number>;
   const pages: PageEntry[] = [];
   const users: UserEntry[] = [];
-  const media: Omit<MediaEntry, "object">[] = [];
+  const media: DumpedMedia[] = [];
   const cipher = encryptStream("data", id);
   const out = createWriteStream(file, { mode: 0o600 });
   const piping = pipeline(cipher, out);
@@ -523,6 +528,7 @@ async function dumpData(id: string, file: string) {
                 mime: r.mime as string,
                 kind: r.kind as string,
                 size: r.size as number,
+                folder: (r.folder as string | null) ?? null,
               });
           }
           const last: Record<string, unknown> = rows[rows.length - 1];
@@ -547,12 +553,13 @@ async function dumpData(id: string, file: string) {
 }
 
 /** Uploads every media file not yet in the store (deduplicated by content). */
-async function storeMedia(st: BackupStore, list: Omit<MediaEntry, "object">[], work: string): Promise<MediaEntry[]> {
+type DumpedMedia = Omit<MediaEntry, "object"> & { folder: string | null };
+async function storeMedia(st: BackupStore, list: DumpedMedia[], work: string): Promise<MediaEntry[]> {
   const have = new Set((await st.list("v1/objects/")).map((o) => o.key.slice("v1/objects/".length)));
   const out: MediaEntry[] = [];
-  for (const m of list) {
-    const file = path.join(/* turbopackIgnore: true */ MEDIA_DIR(), m.name);
-    if (!MEDIA_NAME.test(m.name) || !existsSync(file)) continue; // missing on disk already; restore reports it
+  for (const { folder, ...m } of list) {
+    const file = MEDIA_NAME.test(m.name) ? locateMedia({ name: m.name, folder }) : null;
+    if (!file) continue; // missing on disk already; restore reports it
     const obj = objectName(await sha256File(file));
     if (!have.has(obj)) {
       const tmp = path.join(/* turbopackIgnore: true */ work, obj);
@@ -927,6 +934,10 @@ export function restoreBackup(id: string): Promise<{ safety: string; missing: nu
             current = t;
           }
           if (t === "settings" && KEEP_SETTING(String(r[0]))) return;
+          if ((t === "pages" || t === "trash") && !FOLDER_RE.test(String(r[FOLDER_OF[t]]))) {
+            r = [...r];
+            r[FOLDER_OF[t]] = newFolder(); // a backup from before picture folders
+          }
           if (t === "pages" && r[3] !== null) {
             parents.push([r[0] as number, r[3] as number]);
             r = [...r];
@@ -963,23 +974,49 @@ export function restoreBackup(id: string): Promise<{ safety: string; missing: nu
       await reindexTranslations(); // the search index of translations isn't in a backup
       await reapplyErasures(); // erasure requests made after the backup stay in force
 
-      // media: exactly the backup's files (anything else is in the safety backup)
-      mkdirSync(MEDIA_DIR(), { recursive: true, mode: 0o700 });
-      const want = new Set(m.media.map((x) => x.name));
-      for (const name of readdirSync(staged))
-        renameOrCopy(
-          path.join(/* turbopackIgnore: true */ staged, name),
-          path.join(/* turbopackIgnore: true */ MEDIA_DIR(), name),
-        );
-      for (const f of readdirSync(MEDIA_DIR(), { withFileTypes: true }))
-        if (f.isFile() && !f.name.startsWith(".") && !want.has(f.name))
-          rmSync(path.join(/* turbopackIgnore: true */ MEDIA_DIR(), f.name), { force: true });
+      // media: exactly the backup's files, each in its page's folder (anything else is in the safety backup)
+      await placeRestoredMedia(staged);
+      await adoptSharedMedia(); // a backup from before picture folders: files one page shows move into it
       void flushIndex().catch(() => {});
       return { safety: safety.id, missing };
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
   });
+}
+
+/**
+ * After a full restore: every staged file goes where its entry says (a page's folder or the top),
+ * and every other file — at the top or in a page folder — is removed.
+ */
+async function placeRestoredMedia(staged: string) {
+  const dir = MEDIA_DIR();
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const where = new Map(
+    (await all<{ name: string; folder: string | null }>(sql`SELECT name, folder FROM media`)).map((r) => [
+      r.name,
+      r.folder,
+    ]),
+  );
+  for (const name of readdirSync(staged)) {
+    if (!where.has(name)) continue;
+    const dst = mediaPath({ name, folder: where.get(name)! });
+    mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
+    renameOrCopy(path.join(/* turbopackIgnore: true */ staged, name), dst);
+  }
+  for (const f of readdirSync(dir, { withFileTypes: true }))
+    if (f.isFile() && !f.name.startsWith(".") && !(where.has(f.name) && where.get(f.name) === null))
+      rmSync(path.join(/* turbopackIgnore: true */ dir, f.name), { force: true });
+  const pagesDir = path.join(/* turbopackIgnore: true */ dir, "pages");
+  if (!existsSync(pagesDir)) return;
+  for (const fo of readdirSync(pagesDir, { withFileTypes: true })) {
+    if (!fo.isDirectory() || !FOLDER_RE.test(fo.name)) continue;
+    const fd = path.join(/* turbopackIgnore: true */ pagesDir, fo.name);
+    for (const f of readdirSync(fd, { withFileTypes: true }))
+      if (f.isFile() && where.get(f.name) !== fo.name)
+        rmSync(path.join(/* turbopackIgnore: true */ fd, f.name), { force: true });
+    if (!readdirSync(fd).length) rmSync(fd, { recursive: true, force: true });
+  }
 }
 
 function renameOrCopy(src: string, dst: string) {
@@ -1000,7 +1037,15 @@ function renameOrCopy(src: string, dst: string) {
 const mediaRefs = (md: string) =>
   new Set([...md.matchAll(/\/media\/([A-Za-z0-9_-]{16,40}\.(?:png|jpg|gif|webp|mp4|webm|ogv|mov))/g)].map((x) => x[1]));
 
-async function restoreMediaFor(st: BackupStore, m: Manifest, contents: string[], work: string): Promise<number> {
+/** Files the texts show that no longer exist come back, into the page's folder (with their names). */
+async function restoreMediaFor(
+  st: BackupStore,
+  m: Manifest,
+  contents: string[],
+  work: string,
+  folder: string,
+  titles: Map<string, string | null>,
+): Promise<number> {
   const refs = new Set(contents.flatMap((c) => [...mediaRefs(c)]));
   let restored = 0;
   for (const name of refs) {
@@ -1009,11 +1054,13 @@ async function restoreMediaFor(st: BackupStore, m: Manifest, contents: string[],
     if (!x) continue;
     const staged = path.join(/* turbopackIgnore: true */ work, name);
     await fetchObject(st, x.object, staged);
-    mkdirSync(MEDIA_DIR(), { recursive: true, mode: 0o700 });
-    renameOrCopy(staged, path.join(/* turbopackIgnore: true */ MEDIA_DIR(), name));
+    const dst = mediaPath({ name, folder });
+    mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
+    renameOrCopy(staged, dst);
     await run(
-      sql`INSERT INTO media(name, mime, kind, size, original_name, created_by, created_at)
-          VALUES (${name}, ${x.mime}, ${x.kind}, ${statSync(path.join(/* turbopackIgnore: true */ MEDIA_DIR(), name)).size}, NULL, NULL, ${now()})
+      sql`INSERT INTO media(name, mime, kind, size, original_name, created_by, created_at, folder)
+          VALUES (${name}, ${x.mime}, ${x.kind}, ${statSync(dst).size}, ${titles.get(name) ?? null}, NULL, ${now()},
+                  ${folder})
           ON CONFLICT (name) DO NOTHING`,
     );
     restored++;
@@ -1041,7 +1088,9 @@ export function restorePage(id: string, pageId: number, userId: number, level: L
       const revs: Record<string, unknown>[] = [];
       const versions: Record<string, unknown>[] = [];
       const versionRevs: Record<string, unknown>[] = [];
+      const titles = new Map<string, string | null>(); // the files' names as people saw them
       await eachRecord(id, f, ({ t, r }) => {
+        if (t === "media") titles.set(String(r[1]), (r[5] as string | null) ?? null);
         if (t === "pages" && r[0] === pageId) page = asRow(t, r);
         if (t === "page_revisions" && r[1] === pageId) revs.push(asRow(t, r));
         if (t === "page_translations" && r[0] === pageId) versions.push(asRow(t, r));
@@ -1049,13 +1098,19 @@ export function restorePage(id: string, pageId: number, userId: number, level: L
       });
       const p = page as Record<string, unknown> | null;
       if (!p) throw new HttpError(404, "This page isn’t in the backup.");
-      const cur0 = await one(sql`SELECT 1 FROM pages WHERE id = ${pageId}`);
+      const cur0 = await one<{ folder: string }>(sql`SELECT folder FROM pages WHERE id = ${pageId}`);
+      // its picture folder: the existing page's; a recreated page gets its old one back when no page has it
+      const old = typeof p.folder === "string" && FOLDER_RE.test(p.folder) ? p.folder : null;
+      const folder =
+        cur0?.folder ?? (old && !(await one(sql`SELECT 1 FROM pages WHERE folder = ${old}`)) ? old : newFolder());
       // a page that still exists gets the original's text back; a recreated one its versions too
       const files = await restoreMediaFor(
         st,
         m,
         [String(p.content), ...(cur0 ? [] : versions.map((v) => String(v.content)))],
         work,
+        folder,
+        titles,
       );
       const label = new Date(m.created_at * 1000).toISOString().slice(0, 16).replace("T", " ");
       const cur = await one<{ slug: string; rev: number; title: string; content: string; parent_id: number | null }>(
@@ -1093,6 +1148,7 @@ export function restorePage(id: string, pageId: number, userId: number, level: L
             // at least as private as it was, also when its chapter is gone now
             access: Math.max(Number(p.access) || 0, entry.access ?? 0),
             lang: (p.lang as string | null) ?? null,
+            folder,
             revisions: revisionSource(revs),
             versions: versionSource(versions),
             versionRevisions: versionRevisionSource(versionRevs),

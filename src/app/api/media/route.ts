@@ -8,12 +8,14 @@ export const dynamic = "force-dynamic";
 
 export const GET = api("admin", async ({ user }) => {
   // files only private pages beyond this person's level show are left out, like those pages
-  const priv = await privateMedia(levelOf(user));
+  const priv = await privateMedia(levelOf(user), user!.id);
   return json({ files: (await listMedia()).filter((m) => !priv.has(m.name)), ...(await mediaUsage()) });
 });
 
-// Raw request body = the file. Type is decided by the file's own bytes, never by headers or the name.
-export const POST = api("editor", async ({ req, user, ip }) => {
+// A file of the wiki itself (a background image); a page's pictures go into its folder
+// (/api/media/folders/…). Raw request body = the file. Type is decided by the file's own bytes,
+// never by headers or the name.
+export const POST = api("admin", async ({ req, user, ip }) => {
   if (!(await consume(`upload:${user!.id}`, 60, 3600))) throw new HttpError(429, "Too many uploads. Try again later.");
   if (!req.body) throw new HttpError(400, "Empty request.");
   const declared = Number(req.headers.get("content-length") || 0);

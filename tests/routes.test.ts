@@ -25,6 +25,8 @@ describe("the attack battery covers every route", () => {
         .split("/")
         .map((seg, i, all) => {
           const parent = all[i - 1];
+          if (parent === "folders") return "[folder]";
+          if (seg === "999999" && /^[0-9a-f]{32}$/.test(parent)) return "[id]";
           if (seg === "999999")
             return {
               devices: "[id]",

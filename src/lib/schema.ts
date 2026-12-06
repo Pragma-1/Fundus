@@ -12,7 +12,7 @@ import { pool } from "./db";
  * Later versions add numbered migrations (2, 3, …) after V1; a database is never changed backwards.
  */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const flag = (c: string) => `${c} SMALLINT NOT NULL DEFAULT 0 CHECK (${c} IN (0, 1))`;
 
@@ -347,7 +347,34 @@ CREATE INDEX search_tr_title_trgm ON search_idx_tr USING gin (title gin_trgm_ops
 CREATE INDEX search_tr_body_trgm ON search_idx_tr USING gin (body gin_trgm_ops);
 `;
 
-const MIGRATIONS: Record<number, string> = { 1: V1, 2: V2 };
+/**
+ * 3: every page has its own picture folder. pages.folder is a stable random id (it stays when the
+ * page is renamed, moved, deleted to the trash and restored); its files are media rows with the
+ * same folder, stored under <data>/media/pages/<folder>/. All language versions of a page share it.
+ * media.folder NULL: a file of the wiki itself (background image, custom CSS) or one from before
+ * this version that several pages show. A folder no page and no page in the trash has is a new
+ * page's that isn't saved yet (only its uploader sees it; deleted after a day).
+ */
+const V3 = `
+ALTER TABLE pages ADD COLUMN folder TEXT;
+UPDATE pages SET folder = replace(gen_random_uuid()::text, '-', '');
+ALTER TABLE pages ALTER COLUMN folder SET NOT NULL;
+ALTER TABLE pages ALTER COLUMN folder SET DEFAULT replace(gen_random_uuid()::text, '-', '');
+ALTER TABLE pages ADD CONSTRAINT pages_folder_check CHECK (folder ~ '^[0-9a-f]{32}$');
+CREATE UNIQUE INDEX pages_folder ON pages (folder);
+
+ALTER TABLE trash ADD COLUMN folder TEXT;
+UPDATE trash SET folder = replace(gen_random_uuid()::text, '-', '');
+ALTER TABLE trash ALTER COLUMN folder SET NOT NULL;
+ALTER TABLE trash ALTER COLUMN folder SET DEFAULT replace(gen_random_uuid()::text, '-', '');
+ALTER TABLE trash ADD CONSTRAINT trash_folder_check CHECK (folder ~ '^[0-9a-f]{32}$');
+CREATE INDEX trash_folder ON trash (folder);
+
+ALTER TABLE media ADD COLUMN folder TEXT CHECK (folder ~ '^[0-9a-f]{32}$');
+CREATE INDEX media_folder ON media (folder) WHERE folder IS NOT NULL;
+`;
+
+const MIGRATIONS: Record<number, string> = { 1: V1, 2: V2, 3: V3 };
 
 /** Every table the app owns (the backup/restore code walks this list; order respects foreign keys). */
 export const TABLES = [

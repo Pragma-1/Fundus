@@ -1,4 +1,5 @@
-# Publishes the image to Docker Hub for amd64 and arm64, after CI passed:
+# Publishes the image to Docker Hub for amd64 and arm64, after CI passed (checks, tests, and
+# Trivy on the repository and the built image):
 #
 #   push to main      → :latest and :<major>.<minor>, plus :<version> the first time the
 #                       version in package.json is published (later builds of the same

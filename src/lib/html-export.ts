@@ -2,7 +2,6 @@ import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { renderMarkdown } from "./markdown";
 import { BASE_URL } from "./config";
-import { MEDIA_DIR } from "./media";
 import { formatDate, makeT, type Lang, type T } from "./i18n";
 import { disposition } from "./download";
 import { msg } from "./msg";
@@ -59,6 +58,11 @@ export type HtmlOpts = {
   /** private pages carry their level, so importing the file keeps them private */
   access?: number;
   mode: SingleMode | SiteMode;
+  /**
+   * A single file carries its pictures inside: the ones the reader may see, name → file on disk
+   * (see mediaFilesFor). Any other picture becomes a link to the wiki.
+   */
+  files?: Map<string, string>;
 };
 
 /** Relative link from one file of the export to another. */
@@ -259,9 +263,10 @@ function transform(html: string, opts: HtmlOpts, t: T): string {
         setAttr(el, "src", rel(site.self, `_media/${m[1]}`));
         continue;
       }
-      const file = path.join(/* turbopackIgnore: true */ MEDIA_DIR(), m[1]);
+      const file = opts.files?.get(m[1]);
       let data: Buffer | null = null;
       try {
+        if (!file) throw new Error("not for this reader, or gone");
         const size = statSync(file).size;
         if (MIME[m[2]] && inlined + size <= INLINE_LIMIT) data = readFileSync(file);
       } catch {

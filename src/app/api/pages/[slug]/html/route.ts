@@ -3,6 +3,7 @@ import { BASE_URL } from "@/lib/config";
 import { effectiveAccess, levelOf } from "@/lib/access";
 import { getVisiblePage } from "@/lib/pages";
 import { htmlResponse } from "@/lib/html-export";
+import { mayViewMedia, mediaFilesFor } from "@/lib/media";
 import { consume } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
 import { shownPage } from "@/lib/system-pages";
@@ -27,6 +28,7 @@ export const GET = api<{ slug: string }>(
       siteName: (await getSettings()).site_name,
       pageUrl: `${BASE_URL}/w/${page.slug}`,
       access: await effectiveAccess(stored.id),
+      files: await mediaFilesFor([page.content], (m) => mayViewMedia(m, levelOf(user), user?.id ?? null)),
     });
   },
   { readGate: true },

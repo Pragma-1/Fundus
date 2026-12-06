@@ -111,7 +111,8 @@ describe("export → import round trip", () => {
     expect((await getPage("einsatz"))!.id).toBe(funk.parent_id);
     const newMedia = /\/media\/([\w-]+\.jpg)/.exec(funk.content)![1];
     expect(newMedia).not.toBe(m.name); // file was re-stored through the upload pipeline under a new name
-    expect(existsSync(path.join(dir(), "media", newMedia))).toBe(true);
+    // stored in the folder of the page that shows it
+    expect(existsSync(path.join(dir(), "media", "pages", funk.folder, newMedia))).toBe(true);
     expect((await backlinks("einsatz", 2)).map((b) => b.slug)).toEqual(["funk"]);
   });
   it("conflict handling: skip, new version, copy", async () => {

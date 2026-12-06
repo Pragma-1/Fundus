@@ -8,7 +8,7 @@ import { openSync } from "fontkit";
 import hljs from "highlight.js/lib/common";
 import { parseMarkdown, type Token } from "./markdown";
 import { classify, MEDIA_PATH } from "./embed-url";
-import { MEDIA_DIR, stripImage } from "./media";
+import { stripImage } from "./media";
 import { BASE_URL } from "./config";
 import { formatDate, makeT, type Lang, type T } from "./i18n";
 import { HttpError } from "./validate";
@@ -177,6 +177,8 @@ class Builder {
     readonly glyphs: { text: Glyphs; mono: Glyphs },
     readonly pageUrl: string,
     readonly withImages: boolean,
+    /** the pictures the reader may see: name → file on disk */
+    readonly files: Map<string, string>,
   ) {
     this.t = makeT(lang);
   }
@@ -431,8 +433,8 @@ class Builder {
       }
     }
     const name = src.slice("/media/".length);
-    const file = path.join(/* turbopackIgnore: true */ MEDIA_DIR(), name);
-    if (!this.withImages || Object.keys(this.images).length >= MAX_IMAGES)
+    const file = this.files.get(name);
+    if (!file || !this.withImages || Object.keys(this.images).length >= MAX_IMAGES)
       return placeholder(this.t("shown in the wiki"), this.pageUrl);
     try {
       const size = statSync(file).size;
@@ -529,7 +531,7 @@ class Builder {
     }
     return {
       table: { widths: ["*"], body: rows },
-      layout: "twCode",
+      layout: "fdCode",
       margin: [0, 2, 0, 9],
     };
   }
@@ -809,7 +811,7 @@ class Builder {
     return [
       {
         table: { headerRows, widths, body, dontBreakRows: true },
-        layout: "twTable",
+        layout: "fdTable",
         fontSize: 9.5,
         margin: [0, 2, 0, 10],
       },
@@ -821,7 +823,13 @@ class Builder {
 /* ----------------------------------------------------------------- export */
 
 export type PdfPage = { title: string; content: string; rev: number; updated_at: number; slug: string };
-type Opts = { lang: Lang; siteName: string; pageUrl: string };
+type Opts = {
+  lang: Lang;
+  siteName: string;
+  pageUrl: string;
+  /** the pictures the reader may see, name → file on disk (see mediaFilesFor); others aren't put in */
+  files?: Map<string, string>;
+};
 
 /*
  * pdfmake lays a document out synchronously, and a long page takes seconds: done on the server's
@@ -843,11 +851,11 @@ const box = (c) => ({
   paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 7, paddingBottom: () => 2,
 });
 const layouts = {
-  twCode: {
+  fdCode: {
     fillColor: () => colors.codeBg, hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 9, paddingRight: () => 9,
     paddingTop: (i) => (i === 0 ? 7 : 0), paddingBottom: (i, node) => (i === node.table.body.length - 1 ? 7 : 0),
   },
-  twTable: {
+  fdTable: {
     hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => colors.line, vLineColor: () => colors.line,
     paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 3, paddingBottom: () => 3,
   },
@@ -917,7 +925,7 @@ export async function pagePdf(page: PdfPage, opts: Opts): Promise<Buffer> {
   const key = createHash("sha256")
     .update(JSON.stringify([page.slug, page.rev, page.updated_at, page.title, opts.lang, opts.siteName, opts.pageUrl]))
     .update(page.content)
-    .update(mediaState(page.content))
+    .update(mediaState(page.content, opts.files ?? new Map()))
     .digest("hex");
   const hit = cache.get(key);
   if (hit) {
@@ -956,7 +964,7 @@ export async function pagePdf(page: PdfPage, opts: Opts): Promise<Buffer> {
  * Which of the page's own files exist right now (and which version of them): part of the cache
  * key, so a deleted picture never comes back out of a PDF made before it was deleted.
  */
-function mediaState(content: string): string {
+function mediaState(content: string, files: Map<string, string>): string {
   const names = new Set<string>();
   for (const m of content.matchAll(/\/media\/([A-Za-z0-9_-]{16,40}\.(?:png|jpg))\b/g)) {
     names.add(m[1]);
@@ -965,7 +973,9 @@ function mediaState(content: string): string {
   return [...names]
     .map((n) => {
       try {
-        const st = statSync(path.join(/* turbopackIgnore: true */ MEDIA_DIR(), n));
+        const f = files.get(n);
+        if (!f) throw new Error("not for this reader");
+        const st = statSync(f);
         return `${n}:${st.size}:${st.mtimeMs}`;
       } catch {
         return `${n}:-`;
@@ -976,7 +986,7 @@ function mediaState(content: string): string {
 
 /** The document as plain data (no functions: it goes to the worker). */
 function build(page: PdfPage, opts: Opts, glyphs: { text: Glyphs; mono: Glyphs }, withImages: boolean): object {
-  const b = new Builder(opts.lang, glyphs, opts.pageUrl, withImages);
+  const b = new Builder(opts.lang, glyphs, opts.pageUrl, withImages, opts.files ?? new Map());
   const t = b.t;
   const content = b.keepHeadings(b.blocks(parseMarkdown(page.content, opts.lang), 0)[0]);
   const notes = [...b.footnotes.entries()].sort((x, y) => x[0] - y[0]);

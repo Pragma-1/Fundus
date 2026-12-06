@@ -1,7 +1,9 @@
 # Type check, lint, formatting, unit tests (against a throw-away PostgreSQL), production build,
 # end-to-end tests and the dependency audit, on Node 22 (what the image ships with) and 24 (LTS
-# until April 2028, so the image can move to it). Then the image is built and the compose stack
-# (database, least-privilege role, wiki) is started and checked.
+# until April 2028, so the image can move to it). Trivy checks the repository (dependencies,
+# secrets, configuration) and the built image (vulnerabilities, secrets): a HIGH or CRITICAL
+# finding fails the run. Then the compose stack (database, least-privilege role, wiki) is started
+# and checked.
 # Runs for pull requests, and for pushes to main as the first step of the Docker image workflow
 # (which publishes only if all of this passes).
 name: CI
@@ -44,6 +46,19 @@ jobs:
       - run: npm run test:e2e
       - run: npm audit --omit=dev --audit-level=high
 
+  trivy:
+    name: Trivy (dependencies, secrets, configuration)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # the pinned release, checked against its pinned SHA-256 (no third-party action)
+      - run: sh scripts/install-trivy.sh
+      # trivy.yaml and .trivyignore of the repository decide what is checked and what doesn't apply
+      - run: trivy fs .
+
   docker:
     name: Image builds, compose stack starts
     runs-on: ubuntu-latest
@@ -61,6 +76,15 @@ jobs:
           tags: fundus:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - run: sh scripts/install-trivy.sh
+      # the image as it would be published: what it ships (Alpine packages, the wiki's production
+      # dependencies) must have no fixable HIGH or CRITICAL vulnerability, and no secrets. Run from
+      # elsewhere, so the repository's skip-dirs (meant for a working copy) don't apply to it.
+      - name: Trivy checks the image
+        run: |
+          cd "$RUNNER_TEMP"
+          trivy image --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --ignorefile "$GITHUB_WORKSPACE/.trivyignore" fundus:ci
       - name: The compose stack starts (database, least-privilege role, wiki) and answers
         run: |
           cp .env.example .env

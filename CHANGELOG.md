@@ -4,6 +4,29 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-06
+
+### Added
+
+- Every page has a picture folder of its own. What is uploaded while writing a page goes into it; all language versions of the page share it. Below the editor, _Pictures and videos of this page_ lists them (with whether the text shows them and which language versions do): insert one again, rename it (its address stays, descriptions in the text that use the old name follow), or delete it for good, file and entry, which also takes it out of the text being edited. Editing a page reaches only its own pictures, never another page's.
+- A page's pictures are exactly as private as the page, at their address, in the media library, in shared links and in HTML and PDF downloads (which carry only the pictures their reader may open). Showing another page's picture on a more open page doesn't open it up.
+- A page deleted for good (from the trash, by hand or after 30 days) takes its picture folder with it; in the trash the pictures wait with the page. Pictures of a new page that is never saved go after a day; only their uploader sees them until the page is saved.
+- A downloaded picture is saved under its name on the page.
+- Trivy before every push: a git hook (`scripts/hooks/pre-push`, turned on by `npm install`) checks exactly what is pushed, the files of each pushed branch or tag (dependency vulnerabilities, secrets, Dockerfile and Compose misconfigurations) and every line the pushed commits add (secrets), and stops the push on a HIGH or CRITICAL finding. `trivy.yaml` and `.trivyignore` set what counts. `scripts/install-trivy.sh` installs the pinned release after checking its checksum.
+- CI runs Trivy on the repository and on the built image before anything is published.
+
+### Changed
+
+- Database schema 3 (a picture folder for every page and every page in the trash, the folder of each file). The database is migrated on start; backups made before still restore. Files from before that exactly one page shows move into that page's folder by themselves (at start, then hourly; also after an import or a restore). Files several pages show, and the background picture, stay the wiki's own.
+- Uploads go into a page's folder; only administrators upload files of the wiki itself (the background, in _Settings → Appearance_, which offers only those).
+- _Settings → Media_ shows whose each file is: a page (linked), a page in the trash, a new page not saved yet, or the wiki. _Delete unused files_ leaves the pictures of a page still being written alone.
+- Pictures inside an imported HTML file are named after their description.
+- Restoring a deleted page from a backup brings it back into its old picture folder, with its pictures.
+
+### Fixed
+
+- The sign-in page said reading never needs an account, also when _Let signed-out visitors read_ is off. It now says what is true: public pages can be read without an account, or, in a private wiki, that signing in is needed to read.
+
 ## [1.1.2] — 2026-11-29
 
 ### Fixed
@@ -75,7 +98,8 @@ The first release of Fundus: a self-hosted Markdown wiki in two containers, the 
 - `fundus-cli.cjs`, an emergency tool for the server: lift lock-outs, print a single-use password-reset link, reset two-factor authentication — for when nobody who could help can sign in.
 - Images for amd64 and arm64 on Docker Hub (`astaldoo/fundus`).
 
-[Unreleased]: ../../compare/v1.1.2...HEAD
+[Unreleased]: ../../compare/v1.2.0...HEAD
+[1.2.0]: ../../compare/v1.1.2...v1.2.0
 [1.1.2]: ../../compare/v1.1.1...v1.1.2
 [1.1.1]: ../../compare/v1.1.0...v1.1.1
 [1.1.0]: ../../compare/v1.0.0...v1.1.0

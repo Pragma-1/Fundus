@@ -43,6 +43,7 @@ export default async function EditPage({ params }: { params: Promise<{ slug: str
         key={page.rev}
         mode="edit"
         slug={page.slug}
+        folder={page.folder}
         initial={{ title: page.title, content: page.content, parentId: page.parent_id, rev: page.rev }}
         parents={parentOptions(localTree(await getTree(level), local), page.id)}
         pageLang={{ value: original, taken: versions }}

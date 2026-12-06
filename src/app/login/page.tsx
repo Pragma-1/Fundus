@@ -41,6 +41,7 @@ export default async function Login({
           sp.sso && Object.hasOwn(SSO_MESSAGES, sp.sso) ? t(SSO_MESSAGES[sp.sso as keyof typeof SSO_MESSAGES]) : null
         }
         initialMfa={sp.mfa === "1"}
+        publicRead={cfg.public_read}
       />
     </Shell>
   );

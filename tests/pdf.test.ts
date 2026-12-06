@@ -70,9 +70,18 @@ describe("PDF export", () => {
       "![Clip](/media/abcdefghijklmnop1234.mp4)",
       "[Seite](/w/andere) [Anker](#h-oben) [mail](mailto:a@b.example) [js](javascript:alert(1))",
     ].join("\n\n");
-    const pdf = await pagePdf(page("Bilder", md), opts);
+    const files = new Map(
+      ["png", "jpg", "webp"].map((x) => [
+        `abcdefghijklmnop1234.${x}`,
+        path.join(MEDIA_DIR(), `abcdefghijklmnop1234.${x}`),
+      ]),
+    );
+    const pdf = await pagePdf(page("Bilder", md), { ...opts, files });
     const raw = pdf.toString("latin1");
     expect(raw.match(/\/Subtype \/Image/g)?.length).toBe(2); // the PNG and the JPEG
+    // pictures the reader may not see (not handed over) don't go in
+    const none = await pagePdf(page("Bilder", md), opts);
+    expect(none.toString("latin1").match(/\/Subtype \/Image/g)?.length ?? 0).toBe(0);
     expect(raw).not.toContain("javascript:");
     expect(raw).toContain(`${BASE_URL}/w/andere`);
     expect(raw).toContain("mailto:a@b.example");
@@ -91,9 +100,10 @@ describe("PDF export", () => {
     writeFileSync(f, fx("meta.png"));
     const md = "![Plan](/media/cachetestcachetest01.png)";
     const count = (b: Buffer) => b.toString("latin1").match(/\/Subtype \/Image/g)?.length ?? 0;
-    expect(count(await pagePdf(page("Cache", md), opts))).toBe(1);
+    const files = new Map([["cachetestcachetest01.png", f]]);
+    expect(count(await pagePdf(page("Cache", md), { ...opts, files }))).toBe(1);
     rmSync(f);
-    expect(count(await pagePdf(page("Cache", md), opts))).toBe(0);
+    expect(count(await pagePdf(page("Cache", md), { ...opts, files }))).toBe(0);
   });
 
   it("long lines, wide tables, emoji, odd characters and deep nesting don't break the layout", async () => {

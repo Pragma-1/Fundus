@@ -320,9 +320,11 @@ describe("restoring one page", () => {
     expect(back.lang).toBe("de");
     expect((await getVersion(back, "en"))?.content).toBe(`en v2 ![](/media/${img2})`);
     expect((await listVersionRevisions(p.id, "en")).map((x) => x.rev)).toEqual([2, 1]);
-    expect(existsSync(path.join(MEDIA_DIR(), img2))).toBe(true);
-    expect(existsSync(path.join(MEDIA_DIR(), img))).toBe(true);
-    expect(await db().prepare("SELECT 1 FROM media WHERE name=?").get(img)).toBeTruthy();
+    // its picture folder came back, with the pictures in it
+    expect(back.folder).toBe(p.folder);
+    expect(existsSync(path.join(MEDIA_DIR(), "pages", back.folder, img2))).toBe(true);
+    expect(existsSync(path.join(MEDIA_DIR(), "pages", back.folder, img))).toBe(true);
+    expect((await db().prepare("SELECT folder FROM media WHERE name=?").get(img))!.folder).toBe(back.folder);
     await expect(restorePage(b.id, 999_999, admin, 2)).rejects.toThrow(/isn’t in the backup/);
     await deleteBackup(b.id);
   });

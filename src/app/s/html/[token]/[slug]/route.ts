@@ -2,6 +2,7 @@ import { api } from "@/lib/api";
 import { BASE_URL } from "@/lib/config";
 import { getPage } from "@/lib/pages";
 import { htmlResponse } from "@/lib/html-export";
+import { mediaFilesFor, shareMayView } from "@/lib/media";
 import { consume } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
 import { resolveShare } from "@/lib/shares";
@@ -22,5 +23,15 @@ export const GET = api<{ token: string; slug: string }>("public", async ({ param
   const page = (await shownPage(stored, lang)).page; // as the reader sees it (their language's version too)
   // a file gets passed on: it carries the wiki's address, never the link's secret token — and no
   // access marker (whoever imports it decides who sees it)
-  return htmlResponse(page, { lang, siteName: (await getSettings()).site_name, pageUrl: BASE_URL });
+  return htmlResponse(page, {
+    lang,
+    siteName: (await getSettings()).site_name,
+    pageUrl: BASE_URL,
+    files: await mediaFilesFor([page.content], (m) =>
+      shareMayView(
+        m,
+        scope!.pages.map((p) => p.id),
+      ),
+    ),
+  });
 });

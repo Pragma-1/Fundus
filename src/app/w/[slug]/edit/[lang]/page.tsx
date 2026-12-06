@@ -40,6 +40,7 @@ export default async function EditVersion({ params }: { params: Promise<{ slug: 
         key={`${lang}:${v?.rev ?? 0}`}
         mode="edit"
         slug={page.slug}
+        folder={page.folder}
         // a new version starts empty: written from scratch, from a copy, or from DeepL's draft
         initial={{ title: v?.title ?? "", content: v?.content ?? "", parentId: null, rev: v?.rev ?? 0 }}
         parents={[]}
