@@ -161,13 +161,18 @@ describe("appearance: the stylesheet", () => {
     expect(slate).toContain("--bg: #f2f2ef");
   });
 
-  it("opacity frosts the sidebar; over a picture the content gets a surface of its own", () => {
+  it("opacity frosts the sidebar; a picture is never covered by a surface over the content", () => {
     const a = clone(DEFAULT_APPEARANCE);
     a.sheetOpacity = 70;
     expect(themeCss(a)).toContain(".sidebar-panel{background:color-mix(in oklab, var(--sidebar) 70%, transparent)");
     expect(themeCss(a)).not.toContain("--content-bg");
-    a.background = { ...a.background, imageOn: true, image: "/media/abcdefghijklmnopqrstuv.webp" };
-    expect(themeCss(a)).toContain("--content-bg:color-mix(in oklab, var(--bg) 70%, transparent)");
+    // at the default 100 % the picture showed nowhere (the content covered it): it lies behind the pages now
+    for (const op of [100, 70]) {
+      a.sheetOpacity = op;
+      a.background = { ...a.background, imageOn: true, image: "/media/abcdefghijklmnopqrstuv.webp" };
+      expect(themeCss(a)).not.toContain("--content-bg");
+      expect(themeCss(a)).toContain("html body{background:transparent}");
+    }
   });
 
   it("a background image is only ever one of the wiki's own files", () => {

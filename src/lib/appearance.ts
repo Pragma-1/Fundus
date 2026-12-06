@@ -926,12 +926,10 @@ export function themeCss(a: Appearance, customCss = ""): string {
   } else if (gradient) {
     css += `html body{background-image:var(--gradient);background-attachment:fixed}`;
   }
-  // Over a picture the content gets a surface of its own (the sidebar always has one); below
-  // 100 % both let the background through, frosted.
+  // The pages lie directly on the background (a picture is kept readable by its own blur and
+  // darkening); the sidebar has a surface of its own, below 100 % frosted glass.
   const p = a.sheetOpacity;
   const frost = p < 100 ? ";backdrop-filter:blur(14px)" : "";
-  if (b.imageOn && MEDIA_IMAGE_RE.test(b.image))
-    css += `html .layout{--content-bg:color-mix(in oklab, var(--bg) ${p}%, transparent)}html .content{backdrop-filter:${p < 100 ? "blur(14px)" : "none"}}`;
   if (p < 100) css += `html .sidebar-panel{background:color-mix(in oklab, var(--sidebar) ${p}%, transparent)${frost}}`;
   if (customCss) css += `\n/* custom CSS */\n${customCss}`;
   // Rendered into a <style> element: values are checked, but never let anything close it.

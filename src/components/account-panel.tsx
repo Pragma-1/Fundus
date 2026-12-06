@@ -809,7 +809,7 @@ export function AccountPanel(props: {
       <TwoFactor devices={props.devices} required={props.required} codesLeft={props.codesLeft} />
       <ProfileForm username={props.username} email={props.email} />
       <PasswordForm policy={props.policy} />
-      {(props.signIns.linked.length > 0 || props.signIns.available.length > 0) && <SignInsPanel {...props.signIns} />}
+      <SignInsPanel {...props.signIns} isOwner={props.isOwner} />
       <PrivacyPanel isOwner={props.isOwner} />
       <Sessions sessions={props.sessions} />
     </div>

@@ -140,6 +140,43 @@ describe("export → import round trip", () => {
   });
 });
 
+describe("links between imported Markdown files", () => {
+  it("relative links become links to the new pages (with this wiki's anchors), pictures come along, code stays", async () => {
+    // a page that already has the address "media": the imported one becomes media-2, and links follow
+    await createPage({ level: 2, title: "Medien alt", content: "alt", parentId: null, userId: uid, slug: "media" });
+    const z = zip({
+      "leitfaden/README.md":
+        "# Handbook\n\nRun [`reset`](admin/media.md#where-the-files-are) once.\n\nSee [Media](admin/media.md#where-the-files-are), [here](#about-this-book) and [Node.js](admin/media.md#nodejs-and-more).\n\n## About this book\n\n```md\n[not a link](admin/media.md)\n```\n\nInline `[code](admin/media.md)` too.\n\n[ref]: admin/media.md\n",
+      "leitfaden/admin/media.md":
+        "# Media\n\n![Shot](../shots/a.png)\n\nBack [home](../README.md) or [outside](https://example.org/x.md) or [gone](missing.md).\n\n## Where the files are\n\nText.\n\n## Node.js and more\n\nx\n",
+      "leitfaden/shots/a.png": fx("meta.png"),
+    });
+    const r = await importArchive(tmp("links.zip", z), { apply: true, conflict: "copy", userId: uid, level: 2 });
+    expect(r.created).toBe(3); // the README is the folder's page; "admin" is a chapter page of its own
+    const home = (await getPage("leitfaden"))!;
+    const media = (await getPage("media-2"))!;
+    expect(home.title).toBe("Handbook");
+    expect(media.parent_id).not.toBeNull();
+    expect(home.content).toContain("[Media](/w/media-2#h-where-the-files-are)");
+    expect(home.content).toContain("[here](#h-about-this-book)");
+    expect(home.content).toContain("[`reset`](/w/media-2#h-where-the-files-are)"); // code in the link text
+    expect(home.content).toContain("[Node.js](/w/media-2#h-node-js-and-more)"); // GitHub's "nodejs-and-more"
+    expect(home.content).toContain("```md\n[not a link](admin/media.md)\n```");
+    expect(home.content).toContain("`[code](admin/media.md)`");
+    expect(home.content).toContain("[ref]: /w/media-2");
+    expect(home.content).not.toContain("fdpage-");
+    expect(media.content).toContain("[home](/w/leitfaden)");
+    expect(media.content).toContain("[outside](https://example.org/x.md)");
+    expect(media.content).toContain("[gone](missing.md)");
+    expect(media.content).toMatch(/!\[Shot\]\(\/media\/[\w-]{20,}\.png\)/);
+    // one change: the version in the history is the same text, and "linked from" knows the links
+    const rev = await db().prepare("SELECT content FROM page_revisions WHERE page_id = ? AND rev = 1").get(home.id);
+    expect(rev!.content).toBe(home.content);
+    expect(home.rev).toBe(1);
+    expect((await backlinks("media-2", 2)).map((b) => b.slug)).toContain("leitfaden");
+  });
+});
+
 describe("arranging an import", () => {
   const files = {
     "handbuch/index.md": "# Handbuch",

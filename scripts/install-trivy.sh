@@ -2,6 +2,7 @@
 # Installs the Trivy version this repository is checked with (CI and the pre-push hook), after
 # checking the download against its pinned SHA-256. Linux and macOS, x86-64 and ARM64.
 #   sh scripts/install-trivy.sh [folder]      (default /usr/local/bin; sudo if it isn't writable)
+# VS Code as a Flatpak doesn't see /usr/local/bin: there, use ~/.local/bin (the hook looks there).
 # The checksums are those of the release's trivy_<version>_checksums.txt, whose signature was
 # verified with Sigstore (identity: the release workflow of aquasecurity/trivy at that tag) before
 # they were pinned here. To move to a newer release, do the same and change all five lines below.
@@ -32,6 +33,10 @@ Darwin-arm64)
 esac
 
 dest=${1:-/usr/local/bin}
+# a folder of your own (~/.local/bin) is created as you; a system folder with sudo
+if [ ! -d "$dest" ]; then
+  mkdir -p "$dest" 2>/dev/null || sudo mkdir -p "$dest"
+fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 url="https://github.com/aquasecurity/trivy/releases/download/v$VERSION/trivy_${VERSION}_$asset"

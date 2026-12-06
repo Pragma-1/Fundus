@@ -606,7 +606,7 @@ try {
   };
   const img = await up(admin, fx("exif.jpg"), "foto.jpg");
   ok(
-    img.status === 201 && /^\/media\/[\w-]{22}\.jpg$/.test(img.json.url),
+    img.status === 201 && /^\/media\/[\w-]{22}\.jpg$/.test(img.json.url) && Number.isInteger(img.json.id),
     `image upload (${img.status} ${JSON.stringify(img.json)})`,
   );
   const got = await fetch(BASE + img.json.url);
@@ -1463,6 +1463,14 @@ try {
       const u = new URL(back);
       return c.req("GET", u.pathname + u.search);
     };
+    // before any provider is set up, the account page says so (and the owner gets the way there)
+    const noSso = (await admin.req("GET", "/account")).text;
+    ok(
+      /noch keine Anmeldung mit anderen Konten eingerichtet|No sign-in with other accounts is set up/.test(noSso) &&
+        noSso.includes("/settings?tab=security#sign-in-providers") &&
+        !(await bob.req("GET", "/account")).text.includes("/settings?tab=security#sign-in-providers"),
+      "the account page explains linking a provider even before one is set up",
+    );
     const settings = (c, body) => c.req("PUT", "/api/settings/sso", body);
     const cfg = {
       sso_oidc_enabled: true,

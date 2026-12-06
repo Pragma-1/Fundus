@@ -137,7 +137,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           images={(await listMedia())
             // the wiki's own pictures: a page's pictures go when the page goes
             .filter((m) => m.kind === "image" && m.place === "wiki" && !priv.has(m.name))
-            .map((m) => ({ name: m.name, title: m.original_name ?? m.name }))}
+            .map((m) => ({ id: m.id, name: m.name, title: m.original_name ?? m.name, pages: m.used_in }))}
         />
       )}
       {tab === "translation" && <TranslationPanel initial={await deeplStatus(true)} isOwner={user.isOwner} />}
@@ -148,7 +148,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             group="security"
             locked={ROLES.filter((r) => !canSetMfaFor(user, r)).map((r) => MFA_SETTING[r])}
           />
-          <div style={{ marginTop: "1.25rem" }}>
+          <div id="sign-in-providers" style={{ marginTop: "1.25rem" }}>
             <SsoSettings initial={await ssoSettingsView()} isOwner={user.isOwner} />
           </div>
           <div style={{ marginTop: "1.25rem" }}>

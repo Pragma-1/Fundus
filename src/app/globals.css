@@ -4208,6 +4208,45 @@ dialog.confirm-dlg.wide-dlg {
   background: var(--panel);
   cursor: pointer;
 }
+.ap-image-wrap {
+  position: relative;
+  display: grid;
+}
+.ap-image-wrap .ap-image {
+  width: 100%;
+}
+/* the little delete button in a picture's corner: always there on touch screens, else on hover */
+.ap-image-del {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink-2);
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+.ap-image-del:hover,
+.ap-image-del:focus-visible {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+@media (hover: hover) {
+  .ap-image-del {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .ap-image-wrap:hover .ap-image-del,
+  .ap-image-del:focus-visible {
+    opacity: 1;
+  }
+}
 .ap-image img {
   width: 100%;
   height: 100%;

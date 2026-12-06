@@ -21,7 +21,7 @@ export const POST = api("admin", async ({ req, user, ip }) => {
   const declared = Number(req.headers.get("content-length") || 0);
   const m = await storeUpload(req.body, declared, req.nextUrl.searchParams.get("name"), user!.id);
   await audit("media.uploaded", user!.id, ip, `${m.name} (${m.mime}, ${Math.round(m.size / 1024)} KB)`);
-  return json({ url: `/media/${m.name}`, kind: m.kind, name: m.original_name }, 201);
+  return json({ id: m.id, url: `/media/${m.name}`, kind: m.kind, name: m.original_name }, 201);
 });
 
 /**

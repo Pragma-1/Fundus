@@ -1255,8 +1255,8 @@ export const DE: Record<string, string> = {
   Background: "Hintergrund",
   "Background image": "Hintergrundbild",
   Base: "Grundfarbe",
-  "Below 100 % the background shows through the sidebar, frosted — and through the page, when a background image is on.":
-    "Unter 100 % scheint der Hintergrund durch die Seitenleiste, wie Milchglas – und durch den Seiteninhalt, wenn ein Hintergrundbild an ist.",
+  "Below 100 % the background shows through the sidebar, frosted.":
+    "Unter 100 % scheint der Hintergrund durch die Seitenleiste, wie Milchglas.",
   Blueprint: "Blaupause",
   "Blur {n} px": "Unschärfe {n} px",
   "Bold editorial headlines": "Kräftige Zeitungsüberschriften",
@@ -1327,8 +1327,8 @@ export const DE: Record<string, string> = {
   "On top of everything, as a soft glow of colour.": "Über allem, als sanfter Farbschimmer.",
   "Only on this device": "Nur auf diesem Gerät",
   "Only the owner can change the custom CSS.": "Nur der Inhaber kann das eigene CSS ändern.",
-  "Over the base. Darkening blends it towards the page colour.":
-    "Über der Grundfarbe. Abdunkeln blendet es zur Seitenfarbe hin.",
+  "Behind the pages, over the base. Blur and darkening (towards the page colour) keep text readable on it.":
+    "Hinter den Seiten, über der Grundfarbe. Unschärfe und Abdunkeln (zur Seitenfarbe hin) halten Text darauf lesbar.",
   "Own colour": "Eigene Farbe",
   "Page colour": "Seitenfarbe",
   "Page width": "Seitenbreite",
@@ -1788,4 +1788,15 @@ export const DE: Record<string, string> = {
   "also in {langs}": "auch auf {langs}",
   "Rename “{title}”": "„{title}“ umbenennen",
   "Delete “{title}”": "„{title}“ löschen",
+
+  // ---------- background images, sign-in providers on the account page ----------
+  "Delete this image for good?": "Dieses Bild endgültig löschen?",
+  "It is the background now: the background goes back to having no picture.":
+    "Es ist gerade der Hintergrund: Der Hintergrund ist danach wieder ohne Bild.",
+  "{n} page(s) show it; there it will appear as missing.": "{n} Seite(n) zeigen es; dort fehlt es dann.",
+  "No sign-in with other accounts is set up in this wiki yet.":
+    "In diesem Wiki ist noch keine Anmeldung mit anderen Konten eingerichtet.",
+  "Set up Microsoft, Google or another provider": "Microsoft, Google oder einen anderen Anbieter einrichten",
+  "The owner can set it up under Settings → Security.":
+    "Der Inhaber kann sie unter Einstellungen → Sicherheit einrichten.",
 };

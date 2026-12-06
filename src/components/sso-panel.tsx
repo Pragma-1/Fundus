@@ -1,5 +1,6 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Link2, LogIn, Unlink } from "lucide-react";
 import { call } from "@/lib/client-api";
@@ -22,8 +23,11 @@ export type SignInsProps = {
   notice: { ok: boolean; text: string } | null;
 };
 
-/** The account page's "Sign-in with Microsoft, Google …": what's linked, link another, remove one. */
-export function SignInsPanel({ linked, available, notice }: SignInsProps) {
+/**
+ * The account page's "Sign-in with Microsoft, Google …": what's linked, link another, remove one.
+ * Without a provider set up it says so (and where the owner sets one up).
+ */
+export function SignInsPanel({ linked, available, notice, isOwner = false }: SignInsProps & { isOwner?: boolean }) {
   const t = useT();
   const date = useDate();
   const router = useRouter();
@@ -113,8 +117,20 @@ export function SignInsPanel({ linked, available, notice }: SignInsProps) {
             </li>
           ))}
         </ul>
-      ) : (
+      ) : available.length > 0 ? (
         <p>{t("No sign-in is linked yet.")}</p>
+      ) : null}
+      {available.length === 0 && (
+        <p className="hint sso-none">
+          {t("No sign-in with other accounts is set up in this wiki yet.")}{" "}
+          {isOwner ? (
+            <Link href="/settings?tab=security#sign-in-providers">
+              {t("Set up Microsoft, Google or another provider")}
+            </Link>
+          ) : (
+            t("The owner can set it up under Settings → Security.")
+          )}
+        </p>
       )}
       {available.length > 0 && (
         <div className="sso-link">

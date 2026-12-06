@@ -9,13 +9,32 @@
 # on Linux, macOS and with Git for Windows. `git push --no-verify` skips it; CI scans again.
 set -eu
 
-if ! command -v trivy >/dev/null 2>&1; then
+# Trivy: on the PATH, or where installers put it. An editor in a sandbox (VS Code as a Flatpak)
+# runs git with a PATH of its own and without the system's /usr/local; it still sees the home
+# folder, and with access to the host's files the system's /usr under /run/host.
+trivy=$(command -v trivy 2>/dev/null || true)
+if [ -z "$trivy" ]; then
+  for c in "$HOME/.local/bin/trivy" /usr/local/bin/trivy /run/host/usr/local/bin/trivy /run/host/usr/bin/trivy; do
+    if [ -x "$c" ]; then
+      trivy=$c
+      break
+    fi
+  done
+fi
+if [ -z "$trivy" ]; then
   cat >&2 <<'MSG'
 pre-push: Trivy isn't installed, so nothing could be checked: the push was stopped.
   Install it: https://trivy.dev/latest/getting-started/installation/
   On Linux and macOS, `sh scripts/install-trivy.sh` installs the version CI uses.
   Only if you must push without the check: git push --no-verify (CI still scans).
 MSG
+  if [ -n "${FLATPAK_ID:-}" ]; then
+    cat >&2 <<MSG
+  This git runs inside the Flatpak $FLATPAK_ID, which doesn't see /usr/local/bin.
+  Install Trivy into your home folder instead: sh scripts/install-trivy.sh ~/.local/bin
+MSG
+  fi
+  echo "  Looked in: PATH=$PATH, ~/.local/bin, /usr/local/bin" >&2
   exit 1
 fi
 
@@ -48,9 +67,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   [ -f "$dir/tree/trivy.yaml" ] && opts="$opts --config $dir/tree/trivy.yaml"
   [ -f "$dir/tree/.trivyignore" ] && opts="$opts --ignorefile $dir/tree/.trivyignore"
   # shellcheck disable=SC2086 # $opts holds separate words (and the temp path has no spaces)
-  trivy fs $opts "$dir/tree" </dev/null || failed=1
+  "$trivy" fs $opts "$dir/tree" </dev/null || failed=1
   # shellcheck disable=SC2086
-  trivy fs $opts --scanners secret "$dir/added.txt" </dev/null || failed=1
+  "$trivy" fs $opts --scanners secret "$dir/added.txt" </dev/null || failed=1
 done
 
 if [ "$failed" -ne 0 ]; then

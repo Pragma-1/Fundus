@@ -4,6 +4,20 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-06
+
+### Added
+
+- Importing Markdown files keeps their links working: a relative link to another file of the archive (`[Media](../admin/media.md#limits)`) becomes a link to its new page, at the address it really got (also when that is `media-2` because `media` was taken), and anchors written for GitHub and most editors become this wiki's heading anchors. Pictures and videos the files refer to come along. Links in code stay as written. A `README.md` is the page of its folder unless the folder has an `index.md`. The links are filled in within the import's one version, not as a second one.
+- _Settings → Appearance_: a small **×** on each of the wiki's pictures deletes it for good, after asking (and saying if it is the background now, or if pages show it). Deleting the current background first switches the background picture off, so the look never points at a file that is gone.
+- _Your account_ always has _Sign-in with other accounts_. Without a provider set up it says so, and gives the owner a link to where Microsoft, Google or another provider is set up (_Settings → Security_).
+
+### Fixed
+
+- A background picture didn't show: at the default opacity of 100 % the content area covered it completely, and it only peeked out when scrolling past the end of a page. The pages now lie directly on the picture; its blur and darkening keep text readable. _Opacity_ is for the sidebar only.
+- Links between HTML files of an imported archive pointed at the address a page would have had, not the one it got when that was taken.
+- The Trivy check before pushing found no Trivy when git runs inside a sandbox, as with VS Code installed as a Flatpak (it doesn't see `/usr/local/bin`). The hook now also looks in `~/.local/bin` (and the host's folders, where the sandbox shows them), and says what to do inside a Flatpak: `sh scripts/install-trivy.sh ~/.local/bin`, which creates the folder if needed.
+
 ## [1.2.0] — 2026-12-06
 
 ### Added
@@ -98,7 +112,8 @@ The first release of Fundus: a self-hosted Markdown wiki in two containers, the 
 - `fundus-cli.cjs`, an emergency tool for the server: lift lock-outs, print a single-use password-reset link, reset two-factor authentication — for when nobody who could help can sign in.
 - Images for amd64 and arm64 on Docker Hub (`astaldoo/fundus`).
 
-[Unreleased]: ../../compare/v1.2.0...HEAD
+[Unreleased]: ../../compare/v1.3.0...HEAD
+[1.3.0]: ../../compare/v1.2.0...v1.3.0
 [1.2.0]: ../../compare/v1.1.2...v1.2.0
 [1.1.2]: ../../compare/v1.1.1...v1.1.2
 [1.1.1]: ../../compare/v1.1.0...v1.1.1

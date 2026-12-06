@@ -14,7 +14,7 @@
   <a href="https://github.com/Pragma-1/Fundus/actions/workflows/docker.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Pragma-1/Fundus/docker.yml?branch=main&label=CI"></a>
   <a href="https://hub.docker.com/r/astaldoo/fundus"><img alt="Docker image" src="https://img.shields.io/badge/docker-astaldoo%2Ffundus-171717?logo=docker&logoColor=white"></a>
   <a href="https://hub.docker.com/r/astaldoo/fundus"><img alt="Docker pulls" src="https://img.shields.io/docker/pulls/astaldoo/fundus?color=525252"></a>
-  <a href="CHANGELOG.md"><img alt="Version 1.2.0" src="https://img.shields.io/badge/version-1.2.0-525252"></a>
+  <a href="CHANGELOG.md"><img alt="Version 1.3.0" src="https://img.shields.io/badge/version-1.3.0-525252"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-525252"></a>
 </p>
 
@@ -63,7 +63,7 @@ Open `http://<host>:3000/setup`, enter the token and create the owner account. E
 docker compose -f docker.yaml pull && docker compose -f docker.yaml up -d
 ```
 
-The database is migrated on start. Tags: `latest`, `1.2` (fixes only) and `1.2.0` (never moves). `latest` and `1.2` are also rebuilt every Monday with the base image's security fixes. See the [changelog](CHANGELOG.md).
+The database is migrated on start. Tags: `latest`, `1.3` (fixes only) and `1.3.0` (never moves). `latest` and `1.3` are also rebuilt every Monday with the base image's security fixes. See the [changelog](CHANGELOG.md).
 
 ## When nobody can sign in
 

@@ -1,7 +1,7 @@
 "use client";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ImagePlus, RotateCcw } from "lucide-react";
+import { Check, ImagePlus, RotateCcw, X } from "lucide-react";
 import { call } from "@/lib/client-api";
 import {
   ACCENT_PRESETS,
@@ -36,9 +36,11 @@ import {
 } from "@/lib/appearance";
 import { ConfirmIdentity, useIdentity } from "./identity";
 import { useToast } from "./ui";
+import { useConfirm } from "./confirm";
 import { useT } from "./i18n";
 
-export type BackgroundImage = { name: string; title: string };
+/** One of the wiki's own pictures; `pages`: how many pages show it too. */
+export type BackgroundImage = { id: number; name: string; title: string; pages: number };
 
 /** Fundus's own greys (page and sidebar), for previews of "theme" backgrounds. */
 const STONE = { light: { bg: "#f5f5f5", tint: "#f1f1f1" }, dark: { bg: "#111111", tint: "#171717" } };
@@ -319,6 +321,7 @@ export function AppearancePanel({
   const [cssBusy, setCssBusy] = useState(false);
   const [images, setImages] = useState(initialImages);
   const [uploading, setUploading] = useState(false);
+  const [confirmDialog, confirm] = useConfirm();
   const [device, setDevice] = useState<Display | null>(null);
   const [sizeDraft, setSizeDraft] = useState(initial.display.size);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -405,7 +408,7 @@ export function AppearancePanel({
         headers: { "Content-Type": "application/octet-stream" },
         body: file,
       });
-      const d = (await res.json().catch(() => ({}))) as { url?: string; kind?: string; error?: string };
+      const d = (await res.json().catch(() => ({}))) as { id?: number; url?: string; kind?: string; error?: string };
       if (!res.ok || !d.url) {
         toast.show({ ok: false, text: t(d.error ?? "Upload failed.") });
         return;
@@ -415,11 +418,48 @@ export function AppearancePanel({
         return;
       }
       const name = d.url.replace(/^\/media\//, "");
-      setImages((cur) => [{ name, title: file.name }, ...cur]);
+      setImages((cur) => [{ id: d.id ?? 0, name, title: file.name, pages: 0 }, ...cur]);
       edit((x) => ({ ...x, background: { ...x.background, imageOn: true, image: d.url! } }));
     } finally {
       setUploading(false);
     }
+  };
+
+  /** Deletes one of the wiki's pictures for good; if it's the background, the background goes first. */
+  const removeImage = async (img: BackgroundImage) => {
+    const url = `/media/${img.name}`;
+    const current = latest.current.background.image === url;
+    const ok = await confirm({
+      title: t("Delete this image for good?"),
+      confirmLabel: t("Delete"),
+      danger: true,
+      body: (
+        <>
+          <strong>{img.title}</strong>
+          {current && <p>{t("It is the background now: the background goes back to having no picture.")}</p>}
+          {img.pages > 0 && <p>{t("{n} page(s) show it; there it will appear as missing.", { n: img.pages })}</p>}
+          <p>
+            {t(
+              "The files are deleted for good: from the disk and from the database. Only backups made before keep a copy, until they are rotated out.",
+            )}
+          </p>
+        </>
+      ),
+    });
+    if (!ok) return;
+    if (current) {
+      // saved without it first, so the look never points at a file that is gone
+      edit((x) => ({ ...x, background: { ...x.background, imageOn: false, image: "" } }));
+      if (timer.current) clearTimeout(timer.current);
+      await save();
+    }
+    const r = await call(`/api/media/${img.id}`, "DELETE");
+    if (!r.ok) {
+      toast.show({ ok: false, text: t(r.data.error ?? "Something went wrong.") });
+      return;
+    }
+    setImages((cur) => cur.filter((x) => x.name !== img.name));
+    toast.show({ ok: true, text: t("File deleted.") });
   };
 
   const saveCss = async () => {
@@ -445,6 +485,7 @@ export function AppearancePanel({
   return (
     <>
       {toast.node}
+      {confirmDialog}
       <section className="panel ap-presets">
         <div className="row between">
           <h2 className="section-title">{t("Presets")}</h2>
@@ -688,7 +729,9 @@ export function AppearancePanel({
             <Layer
               id="ap-image"
               title={t("Image")}
-              hint={t("Over the base. Darkening blends it towards the page colour.")}
+              hint={t(
+                "Behind the pages, over the base. Blur and darkening (towards the page colour) keep text readable on it.",
+              )}
               on={bg.imageOn}
               onChange={(on) => edit((x) => ({ ...x, background: { ...x.background, imageOn: on } }))}
             >
@@ -712,17 +755,31 @@ export function AppearancePanel({
                   const url = `/media/${img.name}`;
                   const on = bg.image === url;
                   return (
-                    <button
-                      key={img.name}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      title={img.title}
-                      className={`ap-image${on ? " on" : ""}`}
-                      onClick={() => edit((x) => ({ ...x, background: { ...x.background, image: url } }))}
-                    >
-                      <img src={url} alt={img.title} loading="lazy" />
-                    </button>
+                    <div key={img.name} className="ap-image-wrap">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        title={img.title}
+                        className={`ap-image${on ? " on" : ""}`}
+                        onClick={() =>
+                          edit((x) => ({ ...x, background: { ...x.background, imageOn: true, image: url } }))
+                        }
+                      >
+                        <img src={url} alt={img.title} loading="lazy" />
+                      </button>
+                      {img.id > 0 && (
+                        <button
+                          type="button"
+                          className="ap-image-del"
+                          title={t("Delete “{title}”", { title: img.title })}
+                          aria-label={t("Delete “{title}”", { title: img.title })}
+                          onClick={() => void removeImage(img)}
+                        >
+                          <X size={13} aria-hidden />
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -795,11 +852,7 @@ export function AppearancePanel({
               value={a.sheetOpacity}
               onChange={(sheetOpacity) => edit((x) => ({ ...x, sheetOpacity }))}
             />
-            <p className="hint">
-              {t(
-                "Below 100 % the background shows through the sidebar, frosted — and through the page, when a background image is on.",
-              )}
-            </p>
+            <p className="hint">{t("Below 100 % the background shows through the sidebar, frosted.")}</p>
           </section>
 
           <section className="panel">

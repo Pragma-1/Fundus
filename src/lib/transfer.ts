@@ -21,7 +21,8 @@ import { all, one, run, sql, tx, now } from "./db";
 import { BASE_URL, LIMITS as APP } from "./config";
 import { pageHtml, siteIndexHtml } from "./html-export";
 import type { Lang } from "./i18n";
-import { getTree, getVisiblePage, createPage, updatePage, type TreeNode } from "./pages";
+import { getTree, getVisiblePage, createPage, saveLinks, updatePage, type TreeNode } from "./pages";
+import { renderMarkdown } from "./markdown";
 import { hiddenPages, type Level } from "./access";
 import {
   adoptSharedMedia,
@@ -741,11 +742,28 @@ async function plan(
 ): Promise<ImportResult> {
   // ---- pages: folder structure -> hierarchy
   const nodes = new Map<string, Node>();
+  const textPaths = new Set(entries.filter((x) => TEXT_KIND(x.kind)).map((x) => x.path));
+  // folders with an index file of their own; elsewhere a README is the folder's page (as on GitHub)
+  const hasIndex = new Set(
+    [...textPaths].filter((p) => /(^|\/)index\.(md|markdown|html?)$/i.test(p)).map((p) => path.posix.dirname(p)),
+  );
   const keyOf = (p: string) => {
-    const s = p.replace(/\.(md|markdown|html?)$/i, "");
+    let s = p.replace(/\.(md|markdown|html?)$/i, "");
+    if (/(^|\/)readme$/i.test(s) && !hasIndex.has(path.posix.dirname(p))) s = s.replace(/readme$/i, "index");
     return s.endsWith("/index") ? s.slice(0, -6) : s === "index" ? "" : s;
   };
-  const textPaths = new Set(entries.filter((x) => TEXT_KIND(x.kind)).map((x) => x.path));
+  // Links between the archive's pages are written as placeholders while reading (the pages'
+  // addresses are only certain once they exist) and filled in after they are created.
+  const linkNonce = randomBytes(6).toString("hex");
+  const linkKeys: string[] = [];
+  const pageLink = (p: string) => {
+    const key = keyOf(p) || "home";
+    let i = linkKeys.indexOf(key);
+    if (i < 0) i = linkKeys.push(key) - 1;
+    return `/w/fdpage-${linkNonce}-${i}`;
+  };
+  /** Markdown files' relative links and pictures, rewritten once every page is read (see below). */
+  const mdKeys = new Set<string>();
   // media of the archive by path → the name pages refer to it by: "_media/x.png" keeps "x.png" (a
   // re-import into the same wiki reuses the file), other files get a fresh name when a page uses them
   const mediaRef = new Map<string, string>();
@@ -792,10 +810,7 @@ async function plan(
           }
           return `/media/${ref}`;
         }
-        if (kind === "link" && textPaths.has(p)) {
-          const seg = keyOf(p).split("/").pop() || "home";
-          return `/w/${slugify(seg)}${m[2] ?? ""}`;
-        }
+        if (kind === "link" && textPaths.has(p)) return `${pageLink(p)}${m[2] ?? ""}`;
         return null;
       };
       let r: ReturnType<typeof htmlToMarkdown>;
@@ -839,6 +854,7 @@ async function plan(
     if (key === "") {
       warnings.push(`${e.path}: a root index page was imported as “Home”`);
     }
+    if (e.kind !== "html") mdKeys.add(key || "home");
     const seg = key.split("/").pop() || "home";
     nodes.set(key || "home", {
       key: key || "home",
@@ -850,6 +866,65 @@ async function plan(
       depth: 0,
       path: e.path,
       access,
+    });
+  }
+  // Markdown files: relative links to other files of the archive become links to their pages, with
+  // GitHub-style anchors (#some-heading) turned into this wiki's heading ids; pictures and videos
+  // next to them come along like uploads.
+  const anchorsOf = new Map<string, Map<string, string>>();
+  const anchors = (key: string) => {
+    let m = anchorsOf.get(key);
+    if (!m) {
+      m = new Map();
+      const n = nodes.get(key);
+      if (n) {
+        const seen = new Map<string, number>();
+        for (const h of renderMarkdown(n.content).toc) {
+          const base = githubSlug(h.text);
+          const k = seen.has(base) ? `${base}-${seen.get(base)}` : base;
+          seen.set(base, (seen.get(base) ?? 0) + 1);
+          if (!m.has(k)) m.set(k, h.id);
+        }
+      }
+      anchorsOf.set(key, m);
+    }
+    return m;
+  };
+  const anchorFor = (key: string, frag: string) => {
+    let f: string;
+    try {
+      f = decodeURIComponent(frag);
+    } catch {
+      f = frag;
+    }
+    if (/^h-/.test(f) || f.startsWith("fn")) return `#${f}`; // already this wiki's
+    return `#${anchors(key).get(f.toLowerCase()) ?? headingId(f)}`;
+  };
+  for (const key of mdKeys) {
+    const n = nodes.get(key)!;
+    const dir = path.posix.dirname(n.path);
+    n.content = rewriteMarkdownLinks(n.content, (dest, image) => {
+      const m = /^([^?#]*)(?:\?[^#]*)?(?:#(.{1,200}))?$/.exec(dest);
+      if (!m || /^[a-z][a-z0-9+.-]*:/i.test(dest) || dest.startsWith("/") || dest.startsWith("//")) return null;
+      if (!m[1]) return m[2] && !image ? anchorFor(key, m[2]) : null; // an anchor on the same page
+      let p: string;
+      try {
+        p = path.posix.normalize(path.posix.join(dir, decodeURIComponent(m[1])));
+      } catch {
+        return null;
+      }
+      if (p.startsWith("../") || p === ".." || p.startsWith("/")) return null;
+      if (mediaPaths.has(p)) {
+        let ref = mediaRef.get(p);
+        if (!ref) {
+          const ext = MEDIA_FILE.exec(p)![1].toLowerCase().replace("jpeg", "jpg");
+          ref = `arc${mediaRef.size}x${randomBytes(6).toString("hex")}.${ext}`;
+          mediaRef.set(p, ref);
+        }
+        return `/media/${ref}`;
+      }
+      if (!image && textPaths.has(p)) return `${pageLink(p)}${m[2] ? anchorFor(keyOf(p) || "home", m[2]) : ""}`;
+      return null;
     });
   }
   // folders without an index page become empty chapter pages
@@ -999,6 +1074,8 @@ async function plan(
     // ---- pages, all-or-nothing
     await tx(async () => {
       const idByKey = new Map<string, number>();
+      const slugByKey = new Map<string, string>();
+      const written: number[] = [];
       result.created = result.updated = 0; // a retried transaction starts counting again
       for (let i = 0; i < ordered.length; i++) {
         const n = ordered[i];
@@ -1008,6 +1085,7 @@ async function plan(
           item.action === "create" || item.action === "copy" ? undefined : await getVisiblePage(n.slug, opts.level);
         if (item.action === "skip" && existing) {
           idByKey.set(n.key, existing.id);
+          slugByKey.set(n.key, existing.slug);
           continue;
         }
         if (item.action === "overwrite" && existing) {
@@ -1020,6 +1098,8 @@ async function plan(
             level: opts.level,
           });
           idByKey.set(n.key, p.id);
+          slugByKey.set(n.key, p.slug);
+          written.push(p.id);
           result.updated++;
           continue;
         }
@@ -1034,7 +1114,28 @@ async function plan(
         });
         item.slug = p.slug;
         idByKey.set(n.key, p.id);
+        slugByKey.set(n.key, p.slug);
+        written.push(p.id);
         result.created++;
+      }
+      // the links between the imported pages, now that their addresses are known (a page left out
+      // of the import: the address it would have had)
+      if (linkKeys.length) {
+        const token = new RegExp(`/w/fdpage-${linkNonce}-(\\d+)`, "g");
+        const resolve = (md: string) =>
+          md.replace(token, (_m, i: string) => {
+            const key = linkKeys[Number(i)];
+            return `/w/${slugByKey.get(key) ?? slugify(key.split("/").pop() || "home")}`;
+          });
+        for (const id of written) {
+          const p = await one<{ content: string; rev: number }>(sql`SELECT content, rev FROM pages WHERE id = ${id}`);
+          if (!p || !p.content.includes(`/w/fdpage-${linkNonce}-`)) continue;
+          const content = resolve(p.content);
+          // the version just written, not a new one: the import is one change
+          await run(sql`UPDATE pages SET content = ${content} WHERE id = ${id}`);
+          await run(sql`UPDATE page_revisions SET content = ${content} WHERE page_id = ${id} AND rev = ${p.rev}`);
+          await saveLinks(id, content);
+        }
       }
     });
     // the files go into the folder of the page that shows them (those several pages show stay shared)
@@ -1050,4 +1151,75 @@ async function plan(
     }
     throw e;
   }
+}
+
+/** The anchor GitHub (and most Markdown tools) give a heading: lower case, punctuation dropped. */
+export const githubSlug = (text: string) =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
+    .replace(/ /g, "-");
+
+/** This wiki's id for a heading (as the renderer makes it), from an anchor that wasn't found. */
+const headingId = (s: string) =>
+  "h-" +
+  (s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80) || "section");
+
+/**
+ * Rewrites the destinations of Markdown links and pictures (inline `[text](dest)`, `![alt](dest)`
+ * and reference definitions `[label]: dest`), leaving code alone: fenced blocks, indented code
+ * after a blank line, and inline code spans. `fn` returns the new destination, or null to keep it.
+ */
+export function rewriteMarkdownLinks(md: string, fn: (dest: string, image: boolean) => string | null): string {
+  const INLINE =
+    /(!?)\[((?:\\.|[^\]\\\n])*)\]\(([ \t]*)(<[^>\n]*>|[^\s()<>]+(?:\([^\s()]*\)[^\s()<>]*)*)((?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*)\)/g;
+  const swap = (dest: string, image: boolean) => {
+    const angle = dest.startsWith("<") && dest.endsWith(">");
+    const inner = angle ? dest.slice(1, -1) : dest;
+    const next = fn(inner, image);
+    return next === null ? dest : angle ? `<${next}>` : next;
+  };
+  const inline = (text: string) => {
+    // a link that starts inside an inline code span is code; a link whose text has code is a link
+    const code: [number, number][] = [];
+    for (const m of text.matchAll(/(`+)[^`]*?(?:`(?!\1)[^`]*?)*\1(?!`)/g)) code.push([m.index, m.index + m[0].length]);
+    return text.replace(
+      INLINE,
+      (whole, bang: string, label: string, pre: string, dest: string, rest: string, at: number) =>
+        code.some(([a, b]) => at >= a && at < b)
+          ? whole
+          : `${bang}[${label}](${pre}${swap(dest, bang === "!")}${rest})`,
+    );
+  };
+  const out: string[] = [];
+  let fence: string | null = null;
+  let prevBlank = true;
+  let indented = false; // inside indented code (it begins after a blank line, blank lines don't end it)
+  for (const line of md.split("\n")) {
+    const blank = !line.trim();
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && /^ {0,3}[`~]+\s*$/.test(line)) fence = null;
+      out.push(line);
+    } else if (!blank && (prevBlank || indented) && /^( {4}|\t)/.test(line)) {
+      indented = true;
+      out.push(line);
+    } else if (f) {
+      indented = false;
+      fence = f[1];
+      out.push(line);
+    } else {
+      if (!blank) indented = false;
+      const ref = /^( {0,3}\[(?:\\.|[^\]\\])+\]:[ \t]*)(<[^>\n]*>|\S+)(.*)$/.exec(line);
+      out.push(ref ? `${ref[1]}${swap(ref[2], false)}${ref[3]}` : inline(line));
+    }
+    prevBlank = blank;
+  }
+  return out.join("\n");
 }
